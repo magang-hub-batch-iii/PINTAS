@@ -5,7 +5,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: '14.18'
+    PostgrestVersion: '17.1'
   }
   "public": {
           Tables: {
@@ -333,14 +333,14 @@ isOneToOne: false
                   ]
                 },"staff_it": {
                   Row: {
-                    "created_at": string,"email": string,"id": string,"nama": string,"role_id": number,"status": Database["public"]['Enums']["status_akun"],"updated_at": string
+                    "created_at": string,"email": string,"id": string,"nama": string,"role_id": number,"status": Database["public"]['Enums']["status_akun"],"telegram_chat_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string,"id": string,"nama": string,"role_id": number,"status"?: Database["public"]['Enums']["status_akun"],"updated_at"?: string
+                    "created_at"?: string,"email": string,"id": string,"nama": string,"role_id": number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"id"?: string,"nama"?: string,"role_id"?: number,"status"?: Database["public"]['Enums']["status_akun"],"updated_at"?: string
+                    "created_at"?: string,"email"?: string,"id"?: string,"nama"?: string,"role_id"?: number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -433,6 +433,11 @@ isOneToOne: false
                            },
 "tandai_terlambat":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"telegram_chat_ids_by_permission":
+{ Args: { "p_permission": string }; Returns: {
+              "chat_id": string
+            }[]
                            },
 "ubah_peminjaman":
 { Args: { "p_divisi_peminjam": string,"p_keperluan": string,"p_keterangan"?: string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_peminjaman_id": number,"p_ruangan": string,"p_status": Database["public"]['Enums']["status_peminjaman"],"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: undefined

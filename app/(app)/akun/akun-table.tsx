@@ -17,6 +17,7 @@ type Akun = {
   roleId: number;
   roleNama: string;
   createdAt: string;
+  telegramChatId: string | null;
 };
 
 type Props = {
@@ -232,7 +233,11 @@ function AkunSheet({
         if (res.ok) onSaved(res.message);
         return res;
       }
-      const res = await updateAkun({ ...values, id: akun!.id });
+      const res = await updateAkun({
+        ...values,
+        id: akun!.id,
+        telegram_chat_id: String(formData.get("telegram_chat_id") ?? ""),
+      });
       if (!res.ok) return res;
       const statusBerubah = bisaUbahAktif && aktif !== (akun!.status === "aktif");
       if (statusBerubah) {
@@ -339,6 +344,42 @@ function AkunSheet({
           </Select>
           {self && <input type="hidden" name="role_id" value={akun?.roleId} />}
         </Field>
+        {/* Field Telegram hanya tampil saat edit, bukan create */}
+        {mode === "edit" && (
+          <Field
+            id="telegram_chat_id"
+            label="Telegram Chat ID"
+            error={err("telegram_chat_id")}
+            hint={
+              <>
+                Isi dengan Chat ID Telegram staf ini agar notifikasi dikirim via bot.{" "}
+                <span className="text-gray-400">
+                  (Cara dapat: staf kirim /start ke bot, lalu cek di{" "}
+                  <a
+                    href="https://t.me/userinfobot"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-brand-700"
+                  >
+                    @userinfobot
+                  </a>
+                  )
+                </span>
+              </>
+            }
+          >
+            <Input
+              id="telegram_chat_id"
+              name="telegram_chat_id"
+              type="text"
+              placeholder="Contoh: 123456789"
+              maxLength={50}
+              defaultValue={akun?.telegramChatId ?? ""}
+              invalid={!!err("telegram_chat_id")}
+              autoComplete="off"
+            />
+          </Field>
+        )}
         <label
           className={cn(
             "flex min-h-11 w-fit items-center gap-3 text-sm font-medium text-gray-900",

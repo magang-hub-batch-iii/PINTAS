@@ -32,6 +32,12 @@ const updateSchema = baseSchema.extend({
     .optional()
     .transform((v) => (v ? v : undefined))
     .pipe(passwordSchema.optional()),
+  telegram_chat_id: z
+    .string()
+    .trim()
+    .max(50, "Chat ID Telegram maksimal 50 karakter.")
+    .optional()
+    .transform((v) => v || null),
 });
 
 export type AkunInput = z.input<typeof createSchema>;
@@ -82,7 +88,7 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
     await authorize("user.update");
     const parsed = updateSchema.safeParse(input);
     if (!parsed.success) return validationError(parsed.error);
-    const { id, nama, email, role_id, password } = parsed.data;
+    const { id, nama, email, role_id, password, telegram_chat_id } = parsed.data;
 
     const supabase = await createClient();
     const { data: before, error: beforeErr } = await supabase
@@ -93,7 +99,7 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
     if (beforeErr || !before) return { ok: false, error: "Akun tidak ditemukan." };
 
     // Update profil dulu: RLS + trigger memeriksa izin dan aturan pengaman.
-    const { error } = await supabase.from("staff_it").update({ nama, email, role_id }).eq("id", id);
+    const { error } = await supabase.from("staff_it").update({ nama, email, role_id, telegram_chat_id }).eq("id", id);
     if (error) return { ok: false, error: dbErrorMessage(error) };
 
     if (email !== before.email || password) {

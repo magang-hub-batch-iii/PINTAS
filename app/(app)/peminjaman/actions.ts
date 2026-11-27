@@ -10,9 +10,11 @@ import {
   validationError,
   type ActionResult,
 } from "@/lib/action";
-import { witaInputToIso } from "@/lib/datetime";
+import { witaInputToIso, formatWita } from "@/lib/datetime";
 import { STATUS_PEMINJAMAN_LIST, type StatusPeminjaman } from "@/lib/labels";
 import { BATAS, namaOrang, nomorKontak, teks } from "@/lib/validation";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { kirimNotifikasiTelegram, pesanPengajuanBaru } from "@/lib/telegram";
 
 const HARI_MS = 24 * 3600_000;
 import { createClient } from "@/lib/supabase/server";
@@ -155,7 +157,48 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       p_aset_ids: d.aset_ids,
     });
     if (error || !data?.[0]) return { ok: false, error: error ? dbErrorMessage(error) : "Gagal menyimpan." };
-    return { ok: true, data: { id: data[0].id } };
+
+    // ── Notifikasi Telegram ke semua Sarpras aktif ──────────────────────
+    const peminjamanId = data[0].id;
+    const kodePeminjaman = data[0].kode_peminjaman;
+    const admin = createAdminClient();
+
+    // Ambil chat_id staf dengan permission pemasangan.create (= Sarpras)
+    const { data: chatRows } = await admin.rpc("telegram_chat_ids_by_permission", {
+      p_permission: "pemasangan.create",
+    });
+    const chatIds = (chatRows ?? []).map((r: { chat_id: string }) => r.chat_id);
+
+    if (chatIds.length > 0) {
+      // Ambil nama unit yang baru dibuat untuk pesan
+      const { data: detailRows } = await admin
+        .from("detail_peminjaman")
+        .select("aset:aset_id(kode_aset)")
+        .eq("peminjaman_id", peminjamanId);
+      const namaBarang =
+        (detailRows ?? [])
+          .map((r: { aset: { kode_aset: string } | null }) => r.aset?.kode_aset)
+          .filter(Boolean)
+          .join(", ") || d.keperluan;
+
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+      await kirimNotifikasiTelegram(
+        chatIds,
+        pesanPengajuanBaru({
+          kodePeminjaman,
+          namaPeminjam: d.nama_peminjam,
+          divisi: d.divisi_peminjam,
+          ruangan: d.ruangan,
+          barang: namaBarang,
+          tglPeminjaman: formatWita(d.tgl_peminjaman),
+          tglRencanaKembali: formatWita(d.tgl_rencana_kembali),
+          linkDetail: `${appUrl}/peminjaman/${peminjamanId}`,
+        }),
+      );
+    }
+    // ────────────────────────────────────────────────────────────────────
+
+    return { ok: true, data: { id: peminjamanId } };
   });
 
   if (result.ok && result.data) redirect(`/peminjaman/${result.data.id}?baru=1`);
