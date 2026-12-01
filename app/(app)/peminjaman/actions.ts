@@ -68,7 +68,7 @@ export async function opsiGantiUnit(
   kecuali: number[],
 ): Promise<ActionResult<UnitTersedia[]>> {
   return runAction<UnitTersedia[]>(async () => {
-    await authorize(["peminjaman.create", "pemasangan.create"]);
+    await authorize(["peminjaman.create", "pemasangan.create", "peminjaman.update"]);
     const kid = idSchema.parse(kategoriId);
     const ids = idsSchema.parse(kecuali);
 
@@ -76,6 +76,25 @@ export async function opsiGantiUnit(
     const { data, error } = await supabase.rpc("aset_tersedia", { p_kategori_id: kid, p_kecuali_aset: ids });
     if (error) return { ok: false, error: dbErrorMessage(error) };
     return { ok: true, data: data ?? [] };
+  });
+}
+
+/** Admin: ubah unit peminjaman sebelum pemasangan (unit lama tetap tersedia). */
+export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): Promise<ActionResult> {
+  return runAction(async () => {
+    await authorize("peminjaman.update");
+    const parsed = z.object({ detailId: idSchema, asetBaruId: idSchema }).safeParse({ detailId, asetBaruId });
+    if (!parsed.success) return validationError(parsed.error);
+
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("ubah_unit_peminjaman", {
+      p_detail_id: parsed.data.detailId,
+      p_aset_baru_id: parsed.data.asetBaruId,
+    });
+    if (error) return { ok: false, error: dbErrorMessage(error) };
+
+    refresh();
+    return { ok: true, message: "Unit berhasil diubah." };
   });
 }
 

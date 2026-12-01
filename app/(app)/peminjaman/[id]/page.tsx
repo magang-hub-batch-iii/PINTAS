@@ -13,6 +13,7 @@ import { getPeminjaman } from "@/lib/peminjaman";
 import type { Permission } from "@/lib/permissions";
 import { AksiPeminjaman } from "./aksi-peminjaman";
 import { Timeline } from "./timeline";
+import { UbahUnit } from "./ubah-unit";
 
 export const metadata: Metadata = { title: "Detail Peminjaman" };
 
@@ -29,6 +30,8 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
 
   const terlambatMenit = p.status === "terlambat" ? menitSejak(p.tglRencanaKembali) : 0;
   const can = (perm: Permission) => user.permissions.includes(perm);
+  // Admin boleh mengubah unit selama belum dipasang (status diajukan / terlambat tanpa pemasangan).
+  const bisaUbahUnit = can("peminjaman.update") && (p.status === "diajukan" || p.status === "terlambat") && !p.terpasang;
 
   const aksi = (
     <AksiPeminjaman
@@ -156,6 +159,17 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
                     </div>
                     <p className="mt-0.5 text-[15px] break-words text-gray-900">{u.namaAset}</p>
                     <p className="text-sm text-gray-500">{u.kategoriNama}</p>
+                    {bisaUbahUnit && (
+                      <div className="mt-1 flex justify-end">
+                        <UbahUnit
+                          detailId={u.detailId}
+                          kodeAset={u.kodeAset}
+                          kategoriId={u.kategoriId}
+                          kategoriNama={u.kategoriNama}
+                          kecuali={p.units.map((x) => x.asetId)}
+                        />
+                      </div>
+                    )}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                       <span className="text-gray-600">
                         Kondisi keluar: {u.kondisiKeluar ? KONDISI[u.kondisiKeluar].label : "—"}

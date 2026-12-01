@@ -438,6 +438,9 @@ isOneToOne: false
 "ubah_peminjaman":
 { Args: { "p_divisi_peminjam": string,"p_keperluan": string,"p_keterangan"?: string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_peminjaman_id": number,"p_ruangan": string,"p_status": Database["public"]['Enums']["status_peminjaman"],"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: undefined
                            },
+"ubah_unit_peminjaman":
+{ Args: { "p_aset_baru_id": number,"p_detail_id": number }; Returns: undefined
+                           },
 "validasi_foto":
 { Args: { "p_paths": (string)[],"p_prefix": string }; Returns: (string)[]
                            },
