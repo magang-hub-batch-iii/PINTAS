@@ -31,6 +31,8 @@ export type PeminjamanFormUser = {
   isUserRole: boolean;
 };
 
+type PermintaanBarang = { kategori_id: number; kategori_nama: string; jumlah: number };
+
 export function PeminjamanForm({
   kategori,
   defaultKeluar,
@@ -48,6 +50,9 @@ export function PeminjamanForm({
   const [unitError, setUnitError] = useState<string | null>(null);
   const [adding, startAdding] = useTransition();
   const [ganti, setGanti] = useState<UnitTersedia | null>(null);
+  // Role User: hanya kategori + jumlah, unit dipilihkan sistem saat disimpan.
+  const [permintaan, setPermintaan] = useState<PermintaanBarang[]>([]);
+  const isUserRole = !!user?.isUserRole;
 
   const [kontak, setKontak] = useState(user?.kontak ?? "");
   const [keperluan, setKeperluan] = useState("");
@@ -80,6 +85,31 @@ export function PeminjamanForm({
     });
   }
 
+  function tambahPermintaan() {
+    setUnitError(null);
+    const kat = kategori.find((k) => String(k.id) === kategoriId);
+    if (!kat) {
+      setUnitError("Pilih kategori terlebih dahulu.");
+      return;
+    }
+    const n = Number(jumlah);
+    if (!Number.isInteger(n) || n < 1 || n > BATAS.jumlahUnitMax) {
+      setUnitError(`Jumlah harus angka 1–${BATAS.jumlahUnitMax}.`);
+      return;
+    }
+    const total = (permintaan.find((p) => p.kategori_id === kat.id)?.jumlah ?? 0) + n;
+    if (total > BATAS.jumlahUnitMax) {
+      setUnitError(`Jumlah ${kat.nama} maksimal ${BATAS.jumlahUnitMax}.`);
+      return;
+    }
+    setPermintaan((prev) =>
+      prev.some((p) => p.kategori_id === kat.id)
+        ? prev.map((p) => (p.kategori_id === kat.id ? { ...p, jumlah: total } : p))
+        : [...prev, { kategori_id: kat.id, kategori_nama: kat.nama, jumlah: n }],
+    );
+    setJumlah("1");
+  }
+
   function simpan(formData: FormData) {
     setSaveError(null);
     setFieldErrors({});
@@ -95,7 +125,8 @@ export function PeminjamanForm({
         keperluan,
         tgl_peminjaman: String(formData.get("tgl_peminjaman") ?? ""),
         tgl_rencana_kembali: String(formData.get("tgl_rencana_kembali") ?? ""),
-        aset_ids: units.map((u) => u.id),
+        aset_ids: isUserRole ? [] : units.map((u) => u.id),
+        permintaan: isUserRole ? permintaan.map((p) => ({ kategori_id: p.kategori_id, jumlah: p.jumlah })) : [],
         perlu_pemasangan: perluPemasangan,
       });
       // Kalau berhasil, server action melakukan redirect ke halaman detail.
@@ -227,7 +258,7 @@ export function PeminjamanForm({
 
       <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
         <Card>
-          <CardTitle className="mb-3">Barang yang Dipinjam</CardTitle>
+          <CardTitle className="mb-3">{isUserRole ? "Barang yang Diminta" : "Barang yang Dipinjam"}</CardTitle>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
             <Field id="kategori" label="Kategori">
               <Select id="kategori" value={kategoriId} onChange={(e) => setKategoriId(e.target.value)}>
@@ -251,15 +282,22 @@ export function PeminjamanForm({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    tambahUnit();
+                    if (isUserRole) tambahPermintaan();
+                    else tambahUnit();
                   }
                 }}
               />
             </Field>
           </div>
-          <Button variant="secondary" block className="mt-4" onClick={tambahUnit} loading={adding}>
-            {!adding && <LuPlus className="h-4 w-4" aria-hidden />}
-            Tambah Unit
+          <Button
+            variant="secondary"
+            block
+            className="mt-4"
+            onClick={isUserRole ? tambahPermintaan : tambahUnit}
+            loading={!isUserRole && adding}
+          >
+            {(isUserRole || !adding) && <LuPlus className="h-4 w-4" aria-hidden />}
+            {isUserRole ? "Tambah Barang" : "Tambah Unit"}
           </Button>
           {unitError && (
             <Alert tone="danger" onDismiss={() => setUnitError(null)} className="mt-3">
@@ -267,7 +305,31 @@ export function PeminjamanForm({
             </Alert>
           )}
 
-          {units.length > 0 && (
+          {isUserRole && permintaan.length > 0 && (
+            <ul className="mt-4 space-y-3" aria-label="Barang diminta">
+              {permintaan.map((p) => (
+                <li
+                  key={p.kategori_id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3.5"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold break-words text-gray-900">{p.kategori_nama}</p>
+                    <p className="text-sm text-gray-500">{p.jumlah} unit</p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-red-800 hover:bg-red-50"
+                    onClick={() => setPermintaan((prev) => prev.filter((x) => x.kategori_id !== p.kategori_id))}
+                  >
+                    Hapus
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!isUserRole && units.length > 0 && (
             <ul className="mt-4 space-y-3" aria-label="Unit dipilih">
               {units.map((u) => (
                 <li key={u.id} data-unit-draft className="rounded-lg border border-gray-200 p-3.5">
@@ -321,11 +383,15 @@ export function PeminjamanForm({
           </div>
 
           <InfoNote className="mt-4">
-            {units.length === 0
-              ? "Belum ada unit. Pilih kategori dan jumlah, lalu tekan Tambah Unit. Sistem mengambil unit tersedia dengan kode terkecil."
-              : `${units.length} unit dipilih.`}
+            {isUserRole
+              ? permintaan.length === 0
+                ? "Belum ada barang. Pilih kategori dan jumlah, lalu tekan Tambah Barang. Unit dipilihkan otomatis oleh sistem saat disimpan; Sarpras dapat menyesuaikan sebelum pemasangan."
+                : `${permintaan.reduce((s, p) => s + p.jumlah, 0)} unit diminta. Unit dipilihkan otomatis saat disimpan.`
+              : units.length === 0
+                ? "Belum ada unit. Pilih kategori dan jumlah, lalu tekan Tambah Unit. Sistem mengambil unit tersedia dengan kode terkecil."
+                : `${units.length} unit dipilih.`}
           </InfoNote>
-          <FieldError>{fe("aset_ids")}</FieldError>
+          <FieldError>{fe("aset_ids") ?? fe("permintaan")}</FieldError>
         </Card>
 
         {saveError && (
@@ -337,7 +403,7 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={units.length === 0}>
+          <Button type="submit" loading={saving} disabled={isUserRole ? permintaan.length === 0 : units.length === 0}>
             Simpan
           </Button>
         </div>
