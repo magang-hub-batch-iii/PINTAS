@@ -4,23 +4,58 @@ import { connection } from "next/server";
 import { PEMINJAMAN_ROW_SELECT, PeminjamanCard, toPeminjamanRow, type PeminjamanRow } from "@/components/peminjaman-table";
 import { ButtonLink, EmptyState, PageHeader, Pill, SectionTitle, StatCard, StatGrid } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { formatTanggal, menitSejak } from "@/lib/datetime";
+import { formatTanggal, menitSejak, toWitaInput } from "@/lib/datetime";
 import { menuFor } from "@/lib/menu";
 import { createClient } from "@/lib/supabase/server";
 import { PeminjamanBerjalan } from "./dashboard-berjalan";
+import { PortalUser } from "./portal-user";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const perms = user.permissions;
-  if (!perms.includes("dashboard.view")) {
-    const first = menuFor(perms)[0];
-    if (first && first.href !== "/") redirect(first.href);
-  }
-
   await connection(); // "Telat N hari" dihitung saat request
   const supabase = await createClient();
+
+  if (user.roleNama === "User") {
+    const [{ data: kategori }, { data: riwayat }] = await Promise.all([
+      supabase.from("kategori").select("id, nama").order("nama"),
+      supabase
+        .from("peminjaman")
+        .select(PEMINJAMAN_ROW_SELECT)
+        .eq("dicatat_oleh", user.id)
+        .order("tgl_peminjaman", { ascending: false })
+        .limit(100),
+    ]);
+
+    const now = new Date();
+    now.setSeconds(0, 0);
+    now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15);
+    const kembali = new Date(now.getTime() + 8 * 3600_000);
+
+    return (
+      <PortalUser
+        user={{
+          id: user.id,
+          nama: user.nama,
+          email: user.email,
+          roleNama: user.roleNama,
+          unit: user.unit ?? null,
+          kontak: user.kontak ?? null,
+        }}
+        kategori={kategori ?? []}
+        defaultKeluar={toWitaInput(now)}
+        defaultKembali={toWitaInput(kembali)}
+        riwayat={(riwayat ?? []).map(toPeminjamanRow)}
+      />
+    );
+  }
+
+  const perms = user.permissions;
+  if (!perms.includes("dashboard.view")) {
+    const first = menuFor(perms, user.roleNama)[0];
+    if (first && first.href !== "/") redirect(first.href);
+  }
   const sarpras = perms.includes("pemasangan.create");
   const bisaLihat = perms.includes("peminjaman.view");
 

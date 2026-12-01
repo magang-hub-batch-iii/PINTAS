@@ -12,6 +12,8 @@ export type AksesSesi = {
   roleId: number;
   roleNama: string;
   permissions: Permission[];
+  unit?: string | null;
+  kontak?: string | null;
 };
 
 export function encodeAkses(a: AksesSesi): string {

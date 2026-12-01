@@ -2,11 +2,7 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: '17.1'
-  }
+  
   "public": {
           Tables: {
             "aset": {
@@ -189,14 +185,14 @@ isOneToOne: false
                   ]
                 },"peminjaman": {
                   Row: {
-                    "created_at": string,"dicatat_oleh": string,"divisi_peminjam": string,"id": number,"keperluan": string,"kode_peminjaman": string,"kontak_peminjam": string,"nama_peminjam": string,"perpanjangan_dari": number | null,"ruangan": string,"status": Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at": string
+                    "created_at": string,"dicatat_oleh": string,"divisi_peminjam": string,"id": number,"keperluan": string,"kode_peminjaman": string,"kontak_peminjam": string,"nama_peminjam": string,"perlu_pemasangan": boolean,"perpanjangan_dari": number | null,"ruangan": string,"status": Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"dicatat_oleh": string,"divisi_peminjam": string,"id"?: never,"keperluan": string,"kode_peminjaman"?: string,"kontak_peminjam": string,"nama_peminjam": string,"perpanjangan_dari"?: number | null,"ruangan": string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at"?: string
+                    "created_at"?: string,"dicatat_oleh": string,"divisi_peminjam": string,"id"?: never,"keperluan": string,"kode_peminjaman"?: string,"kontak_peminjam": string,"nama_peminjam": string,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan": string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"dicatat_oleh"?: string,"divisi_peminjam"?: string,"id"?: never,"keperluan"?: string,"kode_peminjaman"?: string,"kontak_peminjam"?: string,"nama_peminjam"?: string,"perpanjangan_dari"?: number | null,"ruangan"?: string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman"?: string,"tgl_rencana_kembali"?: string,"updated_at"?: string
+                    "created_at"?: string,"dicatat_oleh"?: string,"divisi_peminjam"?: string,"id"?: never,"keperluan"?: string,"kode_peminjaman"?: string,"kontak_peminjam"?: string,"nama_peminjam"?: string,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan"?: string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman"?: string,"tgl_rencana_kembali"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -333,14 +329,14 @@ isOneToOne: false
                   ]
                 },"staff_it": {
                   Row: {
-                    "created_at": string,"email": string,"id": string,"nama": string,"role_id": number,"status": Database["public"]['Enums']["status_akun"],"telegram_chat_id": string | null,"updated_at": string
+                    "created_at": string,"email": string,"id": string,"kontak": string | null,"nama": string,"role_id": number,"status": Database["public"]['Enums']["status_akun"],"telegram_chat_id": string | null,"unit": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string,"id": string,"nama": string,"role_id": number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"email": string,"id": string,"kontak"?: string | null,"nama": string,"role_id": number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"unit"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"id"?: string,"nama"?: string,"role_id"?: number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"email"?: string,"id"?: string,"kontak"?: string | null,"nama"?: string,"role_id"?: number,"status"?: Database["public"]['Enums']["status_akun"],"telegram_chat_id"?: string | null,"unit"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -377,7 +373,7 @@ isOneToOne: false
 { Args: { "p_alasan"?: string,"p_peminjaman_id": number }; Returns: undefined
                            },
 "buat_peminjaman":
-{ Args: { "p_aset_ids": (number)[],"p_divisi_peminjam": string,"p_keperluan": string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_ruangan": string,"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: {
+{ Args: { "p_aset_ids": (number)[],"p_divisi_peminjam": string,"p_keperluan": string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_perlu_pemasangan"?: boolean,"p_ruangan": string,"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: {
               "id": number,"kode_peminjaman": string
             }[]
                            },

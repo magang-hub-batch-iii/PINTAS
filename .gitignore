@@ -49,3 +49,7 @@ skema-database.pdf
 # playwright
 /tests/.playwright-output/
 /playwright-report/
+
+#brief and claude
+CLAUDE.md
+brief.md

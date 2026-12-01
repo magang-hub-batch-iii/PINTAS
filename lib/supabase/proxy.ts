@@ -41,7 +41,7 @@ export async function updateSession(request: NextRequest) {
   if (userId) {
     // Status, profil, dan permission dibaca sekali di sini lalu diteruskan ke render (lib/auth.ts).
     const [{ data: staff }, { data: perms }] = await Promise.all([
-      supabase.from("staff_it").select("id, nama, email, status, role_id, roles(nama)").eq("id", userId).maybeSingle(),
+      supabase.from("staff_it").select("id, nama, email, status, role_id, unit, kontak, roles(nama)").eq("id", userId).maybeSingle(),
       supabase.rpc("my_permissions"),
     ]);
 
@@ -74,6 +74,8 @@ export async function updateSession(request: NextRequest) {
           roleId: staff.role_id,
           roleNama: staff.roles?.nama ?? "-",
           permissions: (perms ?? []) as Permission[],
+          unit: staff.unit,
+          kontak: staff.kontak,
         }),
       );
       const res = NextResponse.next({ request: { headers } });

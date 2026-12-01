@@ -17,7 +17,7 @@ import { Timeline } from "./timeline";
 export const metadata: Metadata = { title: "Detail Peminjaman" };
 
 export default async function DetailPeminjamanPage({ params, searchParams }: PageProps<"/peminjaman/[id]">) {
-  const user = await requireAnyPermission("peminjaman.view", "riwayat.view");
+  const user = await requireAnyPermission("peminjaman.view", "riwayat.view", "peminjaman.create");
   const { id } = await params;
   const { baru, perpanjangan, diubah } = await searchParams;
   const pid = Number(id);
@@ -41,7 +41,7 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
         pemasangan: can("pemasangan.create"),
         pengembalian: can("pengembalian.create"),
         extend: can("peminjaman.extend"),
-        cancel: can("peminjaman.cancel"),
+        cancel: can("peminjaman.cancel") || p.dicatatOlehId === user.id,
       }}
     />
   );
@@ -98,6 +98,13 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
               <InfoItem label="Tanggal Kembali">{formatWaktu(p.tglRencanaKembali)}</InfoItem>
               <InfoItem label="Status">
                 <StatusPill status={p.status} />
+              </InfoItem>
+              <InfoItem label="Pemasangan Sarpras">
+                {p.perluPemasangan ? (
+                  <Pill tone="blue">Perlu Dipasang Sarpras</Pill>
+                ) : (
+                  <Pill tone="gray">Tanpa Pemasangan Sarpras</Pill>
+                )}
               </InfoItem>
               <InfoItem label="Validasi Pemasangan">
                 {p.pemasangan ? (

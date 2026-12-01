@@ -17,6 +17,18 @@ const baseSchema = z.object({
   nama: namaOrang("Nama"),
   email: emailSchema,
   role_id: z.coerce.number("Role wajib dipilih.").int().positive("Role wajib dipilih."),
+  unit: z
+    .string()
+    .trim()
+    .max(100, "Unit peminjam maksimal 100 karakter.")
+    .optional()
+    .transform((v) => v || null),
+  kontak: z
+    .string()
+    .trim()
+    .max(20, "Nomor kontak maksimal 20 karakter.")
+    .optional()
+    .transform((v) => v || null),
 });
 
 const createSchema = baseSchema.extend({
@@ -48,7 +60,7 @@ export async function createAkun(input: AkunInput): Promise<ActionResult> {
     await authorize("user.create");
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return validationError(parsed.error);
-    const { nama, email, password, role_id, aktif } = parsed.data;
+    const { nama, email, password, role_id, unit, kontak, aktif } = parsed.data;
     // Membuat akun non-aktif sama dengan menonaktifkan akun.
     if (!aktif) await authorize("user.toggle-status");
 
@@ -72,7 +84,7 @@ export async function createAkun(input: AkunInput): Promise<ActionResult> {
     // Insert profil memakai client user, sehingga RLS (user.create) ikut memeriksa.
     const { error } = await supabase
       .from("staff_it")
-      .insert({ id: created.user.id, nama, email, role_id, status: aktif ? "aktif" : "non_aktif" });
+      .insert({ id: created.user.id, nama, email, role_id, unit, kontak, status: aktif ? "aktif" : "non_aktif" });
     if (error) {
       await admin.auth.admin.deleteUser(created.user.id);
       return { ok: false, error: dbErrorMessage(error) };
@@ -88,7 +100,7 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
     await authorize("user.update");
     const parsed = updateSchema.safeParse(input);
     if (!parsed.success) return validationError(parsed.error);
-    const { id, nama, email, role_id, password, telegram_chat_id } = parsed.data;
+    const { id, nama, email, role_id, unit, kontak, password, telegram_chat_id } = parsed.data;
 
     const supabase = await createClient();
     const { data: before, error: beforeErr } = await supabase
@@ -99,7 +111,7 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
     if (beforeErr || !before) return { ok: false, error: "Akun tidak ditemukan." };
 
     // Update profil dulu: RLS + trigger memeriksa izin dan aturan pengaman.
-    const { error } = await supabase.from("staff_it").update({ nama, email, role_id, telegram_chat_id }).eq("id", id);
+    const { error } = await supabase.from("staff_it").update({ nama, email, role_id, unit, kontak, telegram_chat_id }).eq("id", id);
     if (error) return { ok: false, error: dbErrorMessage(error) };
 
     if (email !== before.email || password) {

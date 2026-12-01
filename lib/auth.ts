@@ -14,6 +14,8 @@ export type CurrentUser = {
   roleId: number;
   roleNama: string;
   permissions: Permission[];
+  unit?: string | null;
+  kontak?: string | null;
 };
 
 /** User yang sedang login (null kalau belum login / non-aktif). Di-cache per request. */
@@ -32,7 +34,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const [{ data: staff }, { data: perms }] = await Promise.all([
     supabase
       .from("staff_it")
-      .select("id, nama, email, status, role_id, roles(nama)")
+      .select("id, nama, email, status, role_id, unit, kontak, roles(nama)")
       .eq("id", uid)
       .maybeSingle(),
     supabase.rpc("my_permissions"),
@@ -47,6 +49,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     roleId: staff.role_id,
     roleNama: staff.roles?.nama ?? "-",
     permissions: (perms ?? []) as Permission[],
+    unit: staff.unit,
+    kontak: staff.kontak,
   };
 });
 

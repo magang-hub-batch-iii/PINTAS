@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PEMINJAMAN_ROW_SELECT, PeminjamanList, toPeminjamanRow } from "@/components/peminjaman-table";
 import { PageHeader } from "@/components/ui";
-import { requirePermission } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import { awalHariWita, kondisiCari, parseFilterRiwayat } from "@/lib/riwayat-filter";
 import { createClient } from "@/lib/supabase/server";
 import { RiwayatFilters } from "./riwayat-filters";
@@ -12,8 +12,10 @@ export const metadata: Metadata = { title: "Riwayat Peminjaman" };
 const PER_HALAMAN = 20;
 
 export default async function RiwayatPage({ searchParams }: PageProps<"/riwayat">) {
-  const user = await requirePermission("riwayat.view");
+  const user = await requireAnyPermission("riwayat.view", "peminjaman.create");
   const sp = await searchParams;
+
+  const isUserOnly = user.roleNama === "User" || !user.permissions.includes("riwayat.view");
 
   const { q, status, dari, sampai } = parseFilterRiwayat(sp);
   const halaman = Math.max(1, Number(typeof sp.halaman === "string" ? sp.halaman : 1) || 1);
@@ -26,6 +28,10 @@ export default async function RiwayatPage({ searchParams }: PageProps<"/riwayat"
     .select(PEMINJAMAN_ROW_SELECT, { count: "exact" })
     .order("tgl_peminjaman", { ascending: false })
     .order("id", { ascending: false });
+
+  if (isUserOnly) {
+    query = query.eq("dicatat_oleh", user.id);
+  }
 
   if (cari) query = query.or(cari);
   if (status) query = query.eq("status", status);
@@ -58,8 +64,14 @@ export default async function RiwayatPage({ searchParams }: PageProps<"/riwayat"
   return (
     <>
       <PageHeader
-        title="Riwayat Peminjaman"
-        description={tampilPetugas ? "Termasuk foto & hasil pengecekan setiap unit" : "Semua peminjaman yang pernah dicatat"}
+        title={isUserOnly ? "Riwayat Peminjaman Saya" : "Riwayat Peminjaman"}
+        description={
+          isUserOnly
+            ? "Daftar seluruh peminjaman yang Anda ajukan"
+            : tampilPetugas
+            ? "Termasuk foto & hasil pengecekan setiap unit"
+            : "Semua peminjaman yang pernah dicatat"
+        }
       />
       <RiwayatFilters
         value={{ q, status: status ?? "", dari: dari ?? "", sampai: sampai ?? "" }}

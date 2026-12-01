@@ -20,7 +20,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <AppShell
-      menu={menuFor(user.permissions)}
+      menu={menuFor(user.permissions, user.roleNama)}
       user={{ nama: user.nama, email: user.email, roleNama: user.roleNama }}
       headerRight={
         // Notifikasi dimuat terpisah supaya halaman tidak menunggu query notifikasi.

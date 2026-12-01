@@ -17,6 +17,7 @@ export type PeminjamanRow = {
   tglRencanaKembali: string;
   tglKembali: string | null;
   terpasang: boolean;
+  perluPemasangan: boolean;
   units: string[];
   /** Ringkasan barang per kategori, contoh "Proyektor, Speaker ×2". */
   barang: string;
@@ -26,7 +27,7 @@ export type PeminjamanRow = {
 
 /** Kolom select Supabase yang cocok dengan toPeminjamanRow. */
 export const PEMINJAMAN_ROW_SELECT =
-  "id, kode_peminjaman, status, nama_peminjam, kontak_peminjam, divisi_peminjam, ruangan, tgl_peminjaman, tgl_rencana_kembali, perpanjangan_dari, detail_peminjaman(aset(kode_aset, kategori(nama))), pemasangan(id, staff_id), pengembalian(tgl_kembali, staff_id)";
+  "id, kode_peminjaman, status, nama_peminjam, kontak_peminjam, divisi_peminjam, ruangan, tgl_peminjaman, tgl_rencana_kembali, perpanjangan_dari, perlu_pemasangan, detail_peminjaman(aset(kode_aset, kategori(nama))), pemasangan(id, staff_id), pengembalian(tgl_kembali, staff_id)";
 
 type RawRow = {
   id: number;
@@ -39,6 +40,7 @@ type RawRow = {
   tgl_peminjaman: string;
   tgl_rencana_kembali: string;
   perpanjangan_dari: number | null;
+  perlu_pemasangan?: boolean;
   detail_peminjaman: { aset: { kode_aset: string; kategori: { nama: string } | null } | null }[];
   pemasangan: { id: number; staff_id: string } | null;
   pengembalian: { tgl_kembali: string; staff_id: string } | null;
@@ -64,6 +66,7 @@ export function toPeminjamanRow(r: RawRow): PeminjamanRow {
     tglKembali: r.pengembalian?.tgl_kembali ?? null,
     // Hasil perpanjangan tidak dipasang ulang.
     terpasang: !!r.pemasangan || r.perpanjangan_dari !== null,
+    perluPemasangan: r.perlu_pemasangan ?? true,
     units: r.detail_peminjaman
       .map((d) => d.aset?.kode_aset ?? "")
       .filter(Boolean)

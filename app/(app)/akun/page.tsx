@@ -48,7 +48,7 @@ export default async function AkunPage({ searchParams }: PageProps<"/akun">) {
 async function TabAkun({ userId, permissions }: { userId: string; permissions: readonly string[] }) {
   const supabase = await createClient();
   const [{ data: akun, error }, { data: roles }] = await Promise.all([
-    supabase.from("staff_it").select("id, nama, email, status, role_id, telegram_chat_id, created_at, roles(nama)").order("nama"),
+    supabase.from("staff_it").select("id, nama, email, status, role_id, telegram_chat_id, unit, kontak, created_at, roles(nama)").order("nama"),
     supabase.from("roles").select("id, nama").order("nama"),
   ]);
   if (error) throw new Error(error.message);
@@ -64,6 +64,8 @@ async function TabAkun({ userId, permissions }: { userId: string; permissions: r
         roleNama: a.roles?.nama ?? "-",
         createdAt: a.created_at,
         telegramChatId: a.telegram_chat_id ?? null,
+        unit: a.unit ?? null,
+        kontak: a.kontak ?? null,
       }))}
       roles={roles ?? []}
       currentUserId={userId}

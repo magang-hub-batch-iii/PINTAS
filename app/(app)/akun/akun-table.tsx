@@ -18,6 +18,8 @@ type Akun = {
   roleNama: string;
   createdAt: string;
   telegramChatId: string | null;
+  unit: string | null;
+  kontak: string | null;
 };
 
 type Props = {
@@ -108,9 +110,17 @@ export function AkunTable({ akun, roles, currentUserId, canCreate, canUpdate, ca
                 <div className="mt-0.5 flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm break-all text-gray-600">{a.email}</p>
-                    <Pill tone={a.roleNama === "Administrasi" ? "blue" : "teal"} className="mt-1.5">
-                      {roleRingkas(a.roleNama)}
-                    </Pill>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Pill tone={a.roleNama === "Administrasi" ? "blue" : a.roleNama === "User" ? "purple" : "teal"}>
+                        {roleRingkas(a.roleNama)}
+                      </Pill>
+                    </div>
+                    {a.unit && (
+                      <p className="mt-1 text-xs text-gray-600">
+                        <span className="font-semibold text-gray-800">{a.unit}</span>
+                        {a.kontak ? ` · ${a.kontak}` : ""}
+                      </p>
+                    )}
                   </div>
                   {canUpdate && (
                     <Button
@@ -208,10 +218,14 @@ function AkunSheet({
 }) {
   const action = useAction();
   const [aktif, setAktif] = useState(akun ? akun.status === "aktif" : true);
+  const [selectedRoleId, setSelectedRoleId] = useState<string>(akun?.roleId ? String(akun.roleId) : "");
   const [konfirmasiError, setKonfirmasiError] = useState<string>();
   const err = action.fieldError;
   // Akun sendiri tidak boleh dinonaktifkan; tanpa izin toggle, centang dikunci.
   const bisaUbahAktif = canToggle && !self;
+
+  const selectedRole = roles.find((r) => String(r.id) === selectedRoleId);
+  const isUserRole = selectedRole?.nama?.toLowerCase() === "user";
 
   function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -225,6 +239,8 @@ function AkunSheet({
       nama: String(formData.get("nama") ?? ""),
       email: String(formData.get("email") ?? ""),
       role_id: String(formData.get("role_id") ?? ""),
+      unit: isUserRole ? String(formData.get("unit") ?? "") : "",
+      kontak: isUserRole ? String(formData.get("kontak") ?? "") : "",
       password,
     };
     action.run(async (): Promise<ActionResultLike> => {
@@ -328,7 +344,8 @@ function AkunSheet({
           <Select
             id="role_id"
             name="role_id"
-            defaultValue={akun?.roleId ?? ""}
+            value={selectedRoleId}
+            onChange={(e) => setSelectedRoleId(e.target.value)}
             required
             disabled={self}
             invalid={!!err("role_id")}
@@ -344,6 +361,43 @@ function AkunSheet({
           </Select>
           {self && <input type="hidden" name="role_id" value={akun?.roleId} />}
         </Field>
+        {isUserRole && (
+          <>
+            <Field
+              id="unit"
+              label="Unit Peminjam"
+              error={err("unit")}
+              hint="Nama unit kerja peminjam (misal: Unit Radiologi, IGD, Poli Bedah)."
+            >
+              <Input
+                id="unit"
+                name="unit"
+                placeholder="Contoh: Unit Radiologi"
+                maxLength={100}
+                defaultValue={akun?.unit ?? ""}
+                invalid={!!err("unit")}
+                required
+              />
+            </Field>
+            <Field
+              id="kontak"
+              label="Nomor Kontak (WhatsApp / HP)"
+              error={err("kontak")}
+              hint="Nomor kontak staf peminjam untuk koordinasi tim sarpras."
+            >
+              <Input
+                id="kontak"
+                name="kontak"
+                type="tel"
+                placeholder="Contoh: 081234567890"
+                maxLength={20}
+                defaultValue={akun?.kontak ?? ""}
+                invalid={!!err("kontak")}
+                required
+              />
+            </Field>
+          </>
+        )}
         {/* Field Telegram hanya tampil saat edit, bukan create */}
         {mode === "edit" && (
           <Field

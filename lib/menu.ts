@@ -15,7 +15,14 @@ export const MENU: MenuItem[] = [
   { href: "/akun", label: "Kelola Akun", permission: ["user.view", "role.view"], icon: "akun" },
 ];
 
-export function menuFor(permissions: readonly string[]) {
+export function menuFor(permissions: readonly string[], roleNama?: string) {
+  if (roleNama === "User") {
+    return [
+      { href: "/", label: "Portal Peminjaman", permission: ["peminjaman.create"] as Permission[], icon: "dashboard" as MenuIcon },
+      { href: "/peminjaman/baru", label: "Peminjaman Baru", permission: ["peminjaman.create"] as Permission[], icon: "baru" as MenuIcon },
+      { href: "/riwayat", label: "Riwayat Saya", permission: ["peminjaman.create"] as Permission[], icon: "riwayat" as MenuIcon },
+    ];
+  }
   return MENU.filter((m) => m.permission.some((p) => permissions.includes(p)));
 }
 

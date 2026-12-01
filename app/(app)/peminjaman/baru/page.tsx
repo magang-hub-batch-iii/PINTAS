@@ -9,7 +9,7 @@ import { PeminjamanForm } from "./peminjaman-form";
 export const metadata: Metadata = { title: "Peminjaman Baru" };
 
 export default async function PeminjamanBaruPage() {
-  await requirePermission("peminjaman.create");
+  const user = await requirePermission("peminjaman.create");
   const supabase = await createClient();
   const { data: kategori } = await supabase.from("kategori").select("id, nama").order("nama");
 
@@ -22,11 +22,24 @@ export default async function PeminjamanBaruPage() {
 
   return (
     <>
-      <PageHeader title="Peminjaman Baru" description="Catat peminjaman lalu kirim ke Sarpras untuk tes & pemasangan" />
+      <PageHeader
+        title="Peminjaman Baru"
+        description={
+          user.roleNama === "User"
+            ? "Ajukan peminjaman barang ke tim Sarpras"
+            : "Catat peminjaman lalu kirim ke Sarpras untuk tes & pemasangan"
+        }
+      />
       <PeminjamanForm
         kategori={kategori ?? []}
         defaultKeluar={toWitaInput(now)}
         defaultKembali={toWitaInput(kembali)}
+        user={{
+          nama: user.nama,
+          kontak: user.kontak ?? "",
+          unit: user.unit ?? "",
+          isUserRole: user.roleNama === "User",
+        }}
       />
     </>
   );

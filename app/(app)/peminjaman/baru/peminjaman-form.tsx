@@ -24,14 +24,23 @@ import { ambilUnit, buatPeminjaman, opsiGantiUnit, type UnitTersedia } from "../
 
 type FieldErrors = Record<string, string[] | undefined>;
 
+export type PeminjamanFormUser = {
+  nama: string;
+  kontak: string;
+  unit: string;
+  isUserRole: boolean;
+};
+
 export function PeminjamanForm({
   kategori,
   defaultKeluar,
   defaultKembali,
+  user,
 }: {
   kategori: { id: number; nama: string }[];
   defaultKeluar: string;
   defaultKembali: string;
+  user?: PeminjamanFormUser;
 }) {
   const [units, setUnits] = useState<UnitTersedia[]>([]);
   const [kategoriId, setKategoriId] = useState<string>("");
@@ -40,8 +49,9 @@ export function PeminjamanForm({
   const [adding, startAdding] = useTransition();
   const [ganti, setGanti] = useState<UnitTersedia | null>(null);
 
-  const [kontak, setKontak] = useState("");
+  const [kontak, setKontak] = useState(user?.kontak ?? "");
   const [keperluan, setKeperluan] = useState("");
+  const [perluPemasangan, setPerluPemasangan] = useState(true);
 
   const [saving, startSaving] = useTransition();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -74,15 +84,19 @@ export function PeminjamanForm({
     setSaveError(null);
     setFieldErrors({});
     startSaving(async () => {
+      const namaVal = user?.isUserRole ? user.nama : String(formData.get("nama_peminjam") ?? "");
+      const kontakVal = user?.isUserRole ? (user.kontak || kontak) : kontak;
+      const unitVal = user?.isUserRole ? user.unit : String(formData.get("divisi_peminjam") ?? "");
       const res = await buatPeminjaman({
-        nama_peminjam: String(formData.get("nama_peminjam") ?? ""),
-        kontak_peminjam: kontak,
-        divisi_peminjam: String(formData.get("divisi_peminjam") ?? ""),
+        nama_peminjam: namaVal,
+        kontak_peminjam: kontakVal,
+        divisi_peminjam: unitVal,
         ruangan: String(formData.get("ruangan") ?? ""),
         keperluan,
         tgl_peminjaman: String(formData.get("tgl_peminjaman") ?? ""),
         tgl_rencana_kembali: String(formData.get("tgl_rencana_kembali") ?? ""),
         aset_ids: units.map((u) => u.id),
+        perlu_pemasangan: perluPemasangan,
       });
       // Kalau berhasil, server action melakukan redirect ke halaman detail.
       if (res && !res.ok) {
@@ -115,7 +129,11 @@ export function PeminjamanForm({
                 autoComplete="off"
                 invalid={!!fe("nama_peminjam")}
                 required
+                defaultValue={user?.isUserRole ? user.nama : undefined}
+                readOnly={user?.isUserRole}
+                className={user?.isUserRole ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
               />
+              {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
             </Field>
             <Field id="kontak_peminjam" label="Nomor Kontak" error={fe("kontak_peminjam")}>
               <Input
@@ -131,7 +149,14 @@ export function PeminjamanForm({
                 autoComplete="off"
                 invalid={!!fe("kontak_peminjam")}
                 required
+                readOnly={user?.isUserRole && !!user.kontak}
+                className={user?.isUserRole && user.kontak ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
               />
+              {user?.isUserRole && (
+                <p className="mt-1 text-xs text-gray-500">
+                  {user.kontak ? "Terisi otomatis dari akun Anda." : "Masukkan nomor kontak aktif untuk koordinasi Sarpras."}
+                </p>
+              )}
             </Field>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Field id="divisi_peminjam" label="Unit Peminjam" error={fe("divisi_peminjam")}>
@@ -142,7 +167,11 @@ export function PeminjamanForm({
                   maxLength={BATAS.divisi}
                   invalid={!!fe("divisi_peminjam")}
                   required
+                  defaultValue={user?.isUserRole ? user.unit : undefined}
+                  readOnly={user?.isUserRole}
+                  className={user?.isUserRole ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
                 />
+                {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
               </Field>
               <Field id="ruangan" label="Ruangan Tempat Peminjaman" error={fe("ruangan")}>
                 <Input
@@ -270,6 +299,26 @@ export function PeminjamanForm({
               ))}
             </ul>
           )}
+
+          <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+            <label className="flex items-start gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                id="perlu_pemasangan"
+                name="perlu_pemasangan"
+                checked={perluPemasangan}
+                onChange={(e) => setPerluPemasangan(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-700 focus:ring-brand-600"
+              />
+              <div className="text-sm">
+                <span className="font-semibold text-gray-900">Pemasangan oleh tim sarpras</span>
+                <span className="ms-1.5 text-xs font-normal text-gray-500">(opsional)</span>
+                <p className="mt-0.5 text-xs text-gray-600">
+                  Centang bila memerlukan tim Sarpras untuk mengantar dan memasang perangkat di ruangan.
+                </p>
+              </div>
+            </label>
+          </div>
 
           <InfoNote className="mt-4">
             {units.length === 0

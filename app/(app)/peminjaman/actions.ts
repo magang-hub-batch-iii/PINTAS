@@ -96,6 +96,7 @@ const dataPeminjamSchema = z.object({
   ruangan: teks("Ruangan", BATAS.ruangan),
   keperluan: teks("Keperluan", BATAS.keperluan),
   aset_ids: z.array(idSchema).min(1, "Tambahkan minimal satu unit.").max(200),
+  perlu_pemasangan: z.boolean().optional().default(true),
 });
 
 // Jadwal divalidasi terpisah supaya error tanggal tetap tampil walaupun kolom lain juga salah
@@ -155,6 +156,7 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       p_tgl_peminjaman: d.tgl_peminjaman,
       p_tgl_rencana_kembali: d.tgl_rencana_kembali,
       p_aset_ids: d.aset_ids,
+      p_perlu_pemasangan: d.perlu_pemasangan,
     });
     if (error || !data?.[0]) return { ok: false, error: error ? dbErrorMessage(error) : "Gagal menyimpan." };
 
