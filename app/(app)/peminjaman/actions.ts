@@ -68,7 +68,7 @@ export async function opsiGantiUnit(
   kecuali: number[],
 ): Promise<ActionResult<UnitTersedia[]>> {
   return runAction<UnitTersedia[]>(async () => {
-    await authorize(["peminjaman.create", "pemasangan.create"]);
+    await authorize(["peminjaman.create", "pemasangan.create", "peminjaman.update"]);
     const kid = idSchema.parse(kategoriId);
     const ids = idsSchema.parse(kecuali);
 
@@ -76,6 +76,25 @@ export async function opsiGantiUnit(
     const { data, error } = await supabase.rpc("aset_tersedia", { p_kategori_id: kid, p_kecuali_aset: ids });
     if (error) return { ok: false, error: dbErrorMessage(error) };
     return { ok: true, data: data ?? [] };
+  });
+}
+
+/** Admin: ubah unit peminjaman sebelum pemasangan (unit lama tetap tersedia). */
+export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): Promise<ActionResult> {
+  return runAction(async () => {
+    await authorize("peminjaman.update");
+    const parsed = z.object({ detailId: idSchema, asetBaruId: idSchema }).safeParse({ detailId, asetBaruId });
+    if (!parsed.success) return validationError(parsed.error);
+
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("ubah_unit_peminjaman", {
+      p_detail_id: parsed.data.detailId,
+      p_aset_baru_id: parsed.data.asetBaruId,
+    });
+    if (error) return { ok: false, error: dbErrorMessage(error) };
+
+    refresh();
+    return { ok: true, message: "Unit berhasil diubah." };
   });
 }
 
@@ -95,7 +114,22 @@ const dataPeminjamSchema = z.object({
   divisi_peminjam: teks("Divisi", BATAS.divisi),
   ruangan: teks("Ruangan", BATAS.ruangan),
   keperluan: teks("Keperluan", BATAS.keperluan),
-  aset_ids: z.array(idSchema).min(1, "Tambahkan minimal satu unit.").max(200),
+  // Staff memilih unit sendiri (aset_ids); role User hanya mengirim kategori + jumlah (permintaan).
+  aset_ids: z.array(idSchema).max(200).optional().default([]),
+  permintaan: z
+    .array(
+      z.object({
+        kategori_id: idSchema,
+        jumlah: z.coerce
+          .number("Jumlah harus angka.")
+          .int("Jumlah harus bilangan bulat.")
+          .min(1, "Jumlah minimal 1.")
+          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
+      }),
+    )
+    .max(20)
+    .optional()
+    .default([]),
   perlu_pemasangan: z.boolean().optional().default(true),
 });
 
@@ -137,7 +171,7 @@ export type PeminjamanInput = PeminjamanInputData;
 
 export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResult> {
   const result = await runAction<{ id: number }>(async () => {
-    await authorize("peminjaman.create");
+    const user = await authorize("peminjaman.create");
     const dataP = dataPeminjamSchema.safeParse(input);
     const jadwal = jadwalSchema.safeParse(input);
     if (!dataP.success || !jadwal.success) {
@@ -147,6 +181,30 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
     const d = { ...dataP.data, ...jadwal.data };
 
     const supabase = await createClient();
+
+    // Role User hanya mengirim kategori + jumlah: sistem memilihkan unit (kode terkecil yang tersedia).
+    // Staff lain tetap memilih unit sendiri lewat aset_ids.
+    let asetIds = d.aset_ids;
+    if (user.roleNama === "User") {
+      if (d.permintaan.length === 0) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: ["Tambahkan minimal satu barang."] } };
+      }
+      asetIds = [];
+      for (const row of d.permintaan) {
+        const { data: unit, error: errUnit } = await supabase.rpc("ambil_unit_tersedia", {
+          p_kategori_id: row.kategori_id,
+          p_jumlah: row.jumlah,
+          p_kecuali_aset: asetIds,
+        });
+        if (errUnit) {
+          return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
+        }
+        asetIds.push(...(unit ?? []).map((u: { id: number }) => u.id));
+      }
+    } else if (asetIds.length === 0) {
+      return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { aset_ids: ["Tambahkan minimal satu unit."] } };
+    }
+
     const { data, error } = await supabase.rpc("buat_peminjaman", {
       p_nama_peminjam: d.nama_peminjam,
       p_divisi_peminjam: d.divisi_peminjam,
@@ -155,7 +213,7 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       p_keperluan: d.keperluan,
       p_tgl_peminjaman: d.tgl_peminjaman,
       p_tgl_rencana_kembali: d.tgl_rencana_kembali,
-      p_aset_ids: d.aset_ids,
+      p_aset_ids: asetIds,
       p_perlu_pemasangan: d.perlu_pemasangan,
     });
     if (error || !data?.[0]) return { ok: false, error: error ? dbErrorMessage(error) : "Gagal menyimpan." };
