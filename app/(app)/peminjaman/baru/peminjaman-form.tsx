@@ -17,6 +17,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import { toWitaInput } from "@/lib/datetime";
 import { BATAS, hanyaAngka } from "@/lib/validation";
 import { buatPeminjaman } from "../actions";
 
@@ -83,6 +84,21 @@ export function PeminjamanForm({
 
   const [keperluan, setKeperluan] = useState("");
   const [perluPemasangan, setPerluPemasangan] = useState(true);
+  // Jadwal: tidak boleh sebelum hari ini (WITA), dan tanggal kembali tidak boleh sebelum tanggal keluar.
+  const [hariIni] = useState(() => toWitaInput(new Date()).slice(0, 10) + "T00:00");
+  const [keluar, setKeluar] = useState<string | null>(defaultKeluar);
+  const minKembali = keluar && keluar > hariIni ? keluar : hariIni;
+  const [kembali, setKembali] = useState<string | null>(defaultKembali);
+  // Pesan langsung untuk tanggal yang diketik manual (hanya bila tanggalnya sudah lengkap & valid).
+  const errKeluar = keluar && keluar < hariIni ? "Tanggal keluar tidak boleh sebelum hari ini." : undefined;
+  const errKembali = !kembali
+    ? undefined
+    : kembali < hariIni
+      ? "Tanggal kembali tidak boleh sebelum hari ini."
+      : keluar && kembali <= keluar
+        ? "Tanggal kembali harus setelah tanggal keluar."
+        : undefined;
+  const jadwalSalah = !!(errKeluar || errKembali);
 
   const [saving, startSaving] = useTransition();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -255,8 +271,10 @@ export function PeminjamanForm({
                 id="tgl_peminjaman"
                 name="tgl_peminjaman"
                 defaultValue={defaultKeluar}
+                min={hariIni}
+                onChange={(v) => setKeluar(v)}
                 required
-                error={fe("tgl_peminjaman")}
+                error={errKeluar ?? fe("tgl_peminjaman")}
               />
             </Field>
             <Field id="tgl_rencana_kembali" label="Tanggal Kembali">
@@ -264,8 +282,10 @@ export function PeminjamanForm({
                 id="tgl_rencana_kembali"
                 name="tgl_rencana_kembali"
                 defaultValue={defaultKembali}
+                min={minKembali}
+                onChange={(v) => setKembali(v)}
                 required
-                error={fe("tgl_rencana_kembali")}
+                error={errKembali ?? fe("tgl_rencana_kembali")}
               />
             </Field>
           </div>
@@ -383,7 +403,7 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || kategori.length === 0 || permintaan.length === 0}>
+          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || jadwalSalah || kategori.length === 0 || permintaan.length === 0}>
             Simpan
           </Button>
         </div>
