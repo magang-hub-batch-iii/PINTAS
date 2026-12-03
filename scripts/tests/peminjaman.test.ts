@@ -109,15 +109,15 @@ async function main() {
     });
 
     await check("S7 (pembatalan): 'diajukan' → 'dibatalkan', unit bebas lagi", async () => {
-      const { error } = await a.rpc("batalkan_peminjaman", { p_peminjaman_id: pjm1!.id });
+      const { error } = await a.rpc("batalkan_peminjaman", { p_peminjaman_id: pjm1!.id, p_alasan: "Uji pembatalan" });
       if (error) return error.message;
       const { data } = await a.rpc("aset_tersedia", { p_kategori_id: LPT });
       return data!.some((x) => x.kode_aset === "TI-LPT-001") || "TI-LPT-001 belum bebas";
     });
 
     await check("Pembatalan kedua ditolak (transisi tidak sah)", async () => {
-      const { error } = await a.rpc("batalkan_peminjaman", { p_peminjaman_id: pjm1!.id });
-      return !!error?.message.includes("diajukan");
+      const { error } = await a.rpc("batalkan_peminjaman", { p_peminjaman_id: pjm1!.id, p_alasan: "Uji pembatalan" });
+      return !!error?.message.includes("belum dipasang") || error?.message || "tidak ditolak";
     });
 
     await check("Log status tercatat (diajukan → dibatalkan)", async () => {

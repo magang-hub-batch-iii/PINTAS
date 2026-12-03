@@ -29,7 +29,7 @@ async function main() {
       });
       if (error) throw error;
       dibuat.push(data![0].id);
-      await a.rpc("batalkan_peminjaman", { p_peminjaman_id: data![0].id });
+      await a.rpc("batalkan_peminjaman", { p_peminjaman_id: data![0].id, p_alasan: "Uji riwayat" });
     }
     // Satu peminjaman masih diajukan.
     const { data: aktif } = await a.rpc("buat_peminjaman", {
