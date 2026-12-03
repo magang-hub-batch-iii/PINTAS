@@ -185,14 +185,14 @@ isOneToOne: false
                   ]
                 },"peminjaman": {
                   Row: {
-                    "created_at": string,"dicatat_oleh": string,"divisi_peminjam": string,"id": number,"keperluan": string,"kode_peminjaman": string,"kontak_peminjam": string,"nama_peminjam": string,"peminjam_id": string | null,"perlu_pemasangan": boolean,"perpanjangan_dari": number | null,"ruangan": string,"status": Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at": string
+                    "alasan_pembatalan": string | null,"created_at": string,"dicatat_oleh": string,"divisi_peminjam": string,"id": number,"keperluan": string,"kode_peminjaman": string,"kontak_peminjam": string,"nama_peminjam": string,"peminjam_id": string | null,"perlu_pemasangan": boolean,"perpanjangan_dari": number | null,"ruangan": string,"status": Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"dicatat_oleh": string,"divisi_peminjam": string,"id"?: never,"keperluan": string,"kode_peminjaman"?: string,"kontak_peminjam": string,"nama_peminjam": string,"peminjam_id"?: string | null,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan": string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at"?: string
+                    "alasan_pembatalan"?: string | null,"created_at"?: string,"dicatat_oleh": string,"divisi_peminjam": string,"id"?: never,"keperluan": string,"kode_peminjaman"?: string,"kontak_peminjam": string,"nama_peminjam": string,"peminjam_id"?: string | null,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan": string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman": string,"tgl_rencana_kembali": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"dicatat_oleh"?: string,"divisi_peminjam"?: string,"id"?: never,"keperluan"?: string,"kode_peminjaman"?: string,"kontak_peminjam"?: string,"nama_peminjam"?: string,"peminjam_id"?: string | null,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan"?: string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman"?: string,"tgl_rencana_kembali"?: string,"updated_at"?: string
+                    "alasan_pembatalan"?: string | null,"created_at"?: string,"dicatat_oleh"?: string,"divisi_peminjam"?: string,"id"?: never,"keperluan"?: string,"kode_peminjaman"?: string,"kontak_peminjam"?: string,"nama_peminjam"?: string,"peminjam_id"?: string | null,"perlu_pemasangan"?: boolean,"perpanjangan_dari"?: number | null,"ruangan"?: string,"status"?: Database["public"]['Enums']["status_peminjaman"],"tgl_peminjaman"?: string,"tgl_rencana_kembali"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -376,7 +376,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "batalkan_peminjaman":
-{ Args: { "p_alasan"?: string,"p_peminjaman_id": number }; Returns: undefined
+{ Args: { "p_alasan": string,"p_peminjaman_id": number }; Returns: undefined
                            },
 "buat_peminjaman":
 { Args: { "p_aset_ids": (number)[],"p_divisi_peminjam": string,"p_keperluan": string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_peminjam_id"?: string,"p_perlu_pemasangan"?: boolean,"p_ruangan": string,"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: {

@@ -4,8 +4,9 @@ import { useState } from "react";
 import { LuCalendarPlus, LuPencil, LuUndo2, LuWrench, LuX } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/overlay";
 import { ResultAlert, useAction } from "@/components/feedback";
-import { Alert, Button, ButtonLink } from "@/components/ui";
+import { Alert, Button, ButtonLink, Field, Textarea } from "@/components/ui";
 import type { StatusPeminjaman } from "@/lib/labels";
+import { BATAS } from "@/lib/validation";
 import { batalkanPeminjaman } from "../actions";
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
 export function AksiPeminjaman({ id, kode, status, terpasang, can }: Props) {
   const action = useAction();
   const [batal, setBatal] = useState(false);
+  const [alasan, setAlasan] = useState("");
   // Belum dipasang: diajukan, atau terlambat sejak dicatat (rencana kembali sudah lewat).
   const menungguPasang = (status === "diajukan" || status === "terlambat") && !terpasang;
   const berjalan = (status === "dipinjam" || status === "terlambat") && terpasang;
@@ -66,18 +68,44 @@ export function AksiPeminjaman({ id, kode, status, terpasang, can }: Props) {
       <ConfirmDialog
         open={batal}
         title="Batalkan Peminjaman?"
-        message={`Yakin membatalkan peminjaman id ${kode}`}
+        message={`Yakin membatalkan peminjaman ${kode}? Unit akan kembali tersedia.`}
         confirmLabel="Yakin"
         cancelLabel="Tidak"
         icon="ban"
         pending={action.pending}
+        confirmDisabled={!alasan.trim()}
         onClose={() => {
           setBatal(false);
+          setAlasan("");
           action.reset();
         }}
-        onConfirm={() => action.run(() => batalkanPeminjaman(id, ""), () => setBatal(false))}
+        onConfirm={() =>
+          action.run(
+            () => batalkanPeminjaman(id, alasan),
+            () => {
+              setBatal(false);
+              setAlasan("");
+            },
+          )
+        }
       >
-        {action.result && !action.result.ok && <Alert tone="danger">{action.result.error}</Alert>}
+        <div className="space-y-3">
+          <Field id="alasan_pembatalan" label="Alasan Pembatalan" error={action.fieldError("alasan")}>
+            <Textarea
+              id="alasan_pembatalan"
+              rows={3}
+              placeholder="Contoh: Tidak ada unit pengganti / unit rusak saat dicek"
+              maxLength={BATAS.alasan}
+              value={alasan}
+              onChange={(e) => setAlasan(e.target.value)}
+              invalid={!!action.fieldError("alasan")}
+              required
+            />
+          </Field>
+          {action.result && !action.result.ok && !action.fieldError("alasan") && (
+            <Alert tone="danger">{action.result.error}</Alert>
+          )}
+        </div>
       </ConfirmDialog>
     </div>
   );

@@ -39,7 +39,7 @@ export async function getPeminjaman(id: number) {
       .from("peminjaman")
       .select(
         `id, kode_peminjaman, status, nama_peminjam, divisi_peminjam, kontak_peminjam, ruangan, keperluan,
-         tgl_peminjaman, tgl_rencana_kembali, created_at, dicatat_oleh, perpanjangan_dari, perlu_pemasangan,
+         tgl_peminjaman, tgl_rencana_kembali, created_at, dicatat_oleh, peminjam_id, perpanjangan_dari, perlu_pemasangan, alasan_pembatalan,
          detail_peminjaman ( id, kondisi_keluar, kondisi_masuk, catatan,
            aset ( id, kode_aset, nama_aset, status, kategori_id, kategori ( nama ) ),
            penggantian_unit ( id, alasan, staff_id, created_at,
@@ -142,6 +142,8 @@ export async function getPeminjaman(id: number) {
     createdAt: p.created_at,
     dicatatOleh: nama(p.dicatat_oleh) ?? "-",
     dicatatOlehId: p.dicatat_oleh,
+    peminjamId: p.peminjam_id,
+    alasanPembatalan: p.alasan_pembatalan,
     sebelumnya: sebelumnya ?? null,
     /** Unit sudah dipasang (ada pemasangan, atau hasil perpanjangan). */
     terpasang: !!pemasangan || p.perpanjangan_dari !== null,

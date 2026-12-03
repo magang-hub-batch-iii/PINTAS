@@ -14,7 +14,7 @@ import { witaInputToIso, formatWita } from "@/lib/datetime";
 import { STATUS_PEMINJAMAN_LIST, type StatusPeminjaman } from "@/lib/labels";
 import { BATAS, namaOrang, nomorKontak, teks } from "@/lib/validation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { kirimNotifikasiTelegram, pesanPengajuanBaru } from "@/lib/telegram";
+import { kirimNotifikasiTelegram, pesanPembatalan, pesanPengajuanBaru } from "@/lib/telegram";
 
 const HARI_MS = 24 * 3600_000;
 import { createClient } from "@/lib/supabase/server";
@@ -305,18 +305,59 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
 
 export async function batalkanPeminjaman(id: number, alasan: string): Promise<ActionResult> {
   return runAction(async () => {
-    await authorize("peminjaman.cancel");
+    // Admin & Sarpras punya peminjaman.cancel; pencatat/peminjam (role User) cukup peminjaman.create.
+    // Database (batalkan_peminjaman) yang memutuskan boleh tidaknya untuk peminjaman ini.
+    const user = await authorize(["peminjaman.cancel", "peminjaman.create"]);
     const pid = idSchema.parse(id);
-    const cek = z.string().trim().max(BATAS.alasan, `Alasan maksimal ${BATAS.alasan} karakter.`).safeParse(alasan ?? "");
-    if (!cek.success) return { ok: false, error: cek.error.issues[0].message };
+    const cek = teks("Alasan pembatalan", BATAS.alasan).safeParse(alasan ?? "");
+    if (!cek.success) return { ok: false, error: cek.error.issues[0].message, fieldErrors: { alasan: [cek.error.issues[0].message] } };
     const alasanBersih = cek.data;
 
     const supabase = await createClient();
     const { error } = await supabase.rpc("batalkan_peminjaman", {
       p_peminjaman_id: pid,
-      p_alasan: alasanBersih ? `Dibatalkan: ${alasanBersih}` : "Dibatalkan",
+      p_alasan: alasanBersih,
     });
     if (error) return { ok: false, error: dbErrorMessage(error) };
+
+    // ── Notifikasi Telegram ke Administrasi (peminjaman.view) ────────────
+    const admin = createAdminClient();
+    const { data: chatRows } = await admin.rpc("telegram_chat_ids_by_permission", {
+      p_permission: "peminjaman.view",
+    });
+    const chatIds = (chatRows ?? []).map((r: { chat_id: string }) => r.chat_id);
+    if (chatIds.length > 0) {
+      const [{ data: pmj }, { data: detailRows }] = await Promise.all([
+        admin
+          .from("peminjaman")
+          .select("kode_peminjaman, nama_peminjam, divisi_peminjam, ruangan")
+          .eq("id", pid)
+          .single(),
+        admin.from("detail_peminjaman").select("aset:aset_id(kode_aset)").eq("peminjaman_id", pid),
+      ]);
+      if (pmj) {
+        const namaBarang =
+          (detailRows ?? [])
+            .map((r: { aset: { kode_aset: string } | null }) => r.aset?.kode_aset)
+            .filter(Boolean)
+            .join(", ") || "-";
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+        await kirimNotifikasiTelegram(
+          chatIds,
+          pesanPembatalan({
+            kodePeminjaman: pmj.kode_peminjaman,
+            namaPeminjam: pmj.nama_peminjam,
+            divisi: pmj.divisi_peminjam,
+            ruangan: pmj.ruangan,
+            barang: namaBarang,
+            dibatalkanOleh: `${user.nama} (${user.roleNama})`,
+            alasan: alasanBersih,
+            linkDetail: `${appUrl}/peminjaman/${pid}`,
+          }),
+        );
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────
 
     refresh();
     return { ok: true, message: "Peminjaman dibatalkan. Unit kembali tersedia." };

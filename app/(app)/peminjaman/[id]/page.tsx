@@ -44,7 +44,8 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
         pemasangan: can("pemasangan.create"),
         pengembalian: can("pengembalian.create"),
         extend: can("peminjaman.extend"),
-        cancel: can("peminjaman.cancel") || p.dicatatOlehId === user.id,
+        // Admin & Sarpras (peminjaman.cancel), pencatat, atau peminjamnya sendiri.
+        cancel: can("peminjaman.cancel") || p.dicatatOlehId === user.id || p.peminjamId === user.id,
       }}
     />
   );
@@ -130,6 +131,11 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
               <InfoItem label="Alasan Peminjaman" className="col-span-2 md:col-span-3">
                 {p.keperluan}
               </InfoItem>
+              {p.status === "dibatalkan" && p.alasanPembatalan && (
+                <InfoItem label="Alasan Pembatalan" className="col-span-2 md:col-span-3">
+                  <span className="text-red-800">{p.alasanPembatalan}</span>
+                </InfoItem>
+              )}
             </InfoGrid>
           </Card>
 
