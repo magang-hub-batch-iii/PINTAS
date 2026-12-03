@@ -136,3 +136,24 @@ export function pesanPembatalan(
     `🔗 <a href="${info.linkDetail}">Lihat detail</a>`
   );
 }
+
+export function pesanBarangDiubah(
+  info: Omit<InfoPeminjaman, "tglPeminjaman" | "tglRencanaKembali"> & {
+    ditambah: string;
+    dihapus: string;
+    diubahOleh: string;
+  },
+): string {
+  return (
+    `✏️ <b>Barang Peminjaman Diubah</b>\n\n` +
+    `📋 Kode: <b>${info.kodePeminjaman}</b>\n` +
+    `👤 Peminjam: ${info.namaPeminjam} (${info.divisi})\n` +
+    `📍 Ruangan: ${info.ruangan}\n` +
+    `➕ Ditambah: ${info.ditambah}\n` +
+    `➖ Dihapus: ${info.dihapus}\n` +
+    `📦 Barang sekarang: ${info.barang}\n` +
+    `🙋 Diubah oleh: ${info.diubahOleh}\n\n` +
+    `Siapkan unit sesuai daftar terbaru.\n` +
+    `🔗 <a href="${info.linkDetail}">Lihat detail</a>`
+  );
+}

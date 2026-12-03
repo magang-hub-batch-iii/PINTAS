@@ -16,7 +16,7 @@ import {
 } from "@/components/peminjaman-table";
 import { ButtonLink, EmptyState, Pill, StatCard, StatGrid, cn } from "@/components/ui";
 import { formatTanggal } from "@/lib/datetime";
-import { PeminjamanForm } from "./peminjaman/baru/peminjaman-form";
+import { PeminjamanForm, type KategoriStok } from "./peminjaman/baru/peminjaman-form";
 
 type Props = {
   user: {
@@ -27,7 +27,7 @@ type Props = {
     unit: string | null;
     kontak: string | null;
   };
-  kategori: { id: number; nama: string }[];
+  kategori: KategoriStok[];
   defaultKeluar: string;
   defaultKembali: string;
   riwayat: PeminjamanRow[];

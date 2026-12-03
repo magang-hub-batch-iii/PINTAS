@@ -12,7 +12,9 @@ import { KONDISI } from "@/lib/labels";
 import { getPeminjaman } from "@/lib/peminjaman";
 import type { Permission } from "@/lib/permissions";
 import { AksiPeminjaman } from "./aksi-peminjaman";
+import { createClient } from "@/lib/supabase/server";
 import { Timeline } from "./timeline";
+import { UbahItem, type ItemKategori } from "./ubah-item";
 import { UbahUnit } from "./ubah-unit";
 
 export const metadata: Metadata = { title: "Detail Peminjaman" };
@@ -30,8 +32,21 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
 
   const terlambatMenit = p.status === "terlambat" ? menitSejak(p.tglRencanaKembali) : 0;
   const can = (perm: Permission) => user.permissions.includes(perm);
-  // Admin boleh mengubah unit selama belum dipasang (status diajukan / terlambat tanpa pemasangan).
-  const bisaUbahUnit = can("peminjaman.update") && (p.status === "diajukan" || p.status === "terlambat") && !p.terpasang;
+  const belumDipasang = (p.status === "diajukan" || p.status === "terlambat") && !p.terpasang;
+  // Sarpras: tukar unit di kategori yang sama selama belum dipasang.
+  const bisaUbahUnit = can("pemasangan.create") && belumDipasang;
+  // Administrasi & pencatat/peminjam: ubah barang per kategori selama belum dipasang (tidak memilih unit).
+  const bisaUbahBarang =
+    belumDipasang && (can("peminjaman.update") || p.dicatatOlehId === user.id || p.peminjamId === user.id);
+  const itemPerKategori = Object.values(
+    p.units.reduce<Record<number, ItemKategori>>((acc, u) => {
+      acc[u.kategoriId] ??= { kategori_id: u.kategoriId, kategori_nama: u.kategoriNama, jumlah: 0 };
+      acc[u.kategoriId].jumlah += 1;
+      return acc;
+    }, {}),
+  );
+  // Hanya kategori yang masih punya unit tersedia.
+  const { data: kategori } = bisaUbahBarang ? await (await createClient()).rpc("kategori_tersedia") : { data: [] };
 
   const aksi = (
     <AksiPeminjaman
@@ -140,7 +155,14 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
           </Card>
 
           <Card>
-            <CardTitle className="mb-3">Unit Dipinjam ({p.units.length})</CardTitle>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>Unit Dipinjam ({p.units.length})</CardTitle>
+              {bisaUbahBarang && <UbahItem
+                  peminjamanId={p.id}
+                  items={itemPerKategori}
+                  kategori={(kategori ?? []).map((k) => ({ id: k.id, nama: k.nama, tersedia: k.jumlah_tersedia }))}
+                />}
+            </div>
             <ul className="grid gap-3 md:grid-cols-2">
               {p.units.map((u) => {
                 const kondisi = u.kondisiMasuk ? KONDISI[u.kondisiMasuk] : null;

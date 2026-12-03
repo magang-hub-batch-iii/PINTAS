@@ -13,7 +13,8 @@ export default async function PeminjamanBaruPage() {
   const supabase = await createClient();
   const isUserRole = user.roleNama === "User";
   const [{ data: kategori }, { data: peminjam, error: errPeminjam }] = await Promise.all([
-    supabase.from("kategori").select("id, nama").order("nama"),
+    // Hanya kategori yang masih punya unit tersedia.
+    supabase.rpc("kategori_tersedia"),
     // Admin memilih peminjam dari daftar akun User aktif.
     isUserRole ? Promise.resolve({ data: [], error: null }) : supabase.rpc("daftar_peminjam"),
   ]);
@@ -36,7 +37,7 @@ export default async function PeminjamanBaruPage() {
         }
       />
       <PeminjamanForm
-        kategori={kategori ?? []}
+        kategori={(kategori ?? []).map((k) => ({ id: k.id, nama: k.nama, tersedia: k.jumlah_tersedia }))}
         peminjamList={(peminjam ?? []).map((p) => ({
           id: p.id,
           nama: p.nama,

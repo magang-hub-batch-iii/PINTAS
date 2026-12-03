@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState, useTransition } from "react";
-import { LuArrowLeftRight, LuPlus, LuX } from "react-icons/lu";
+import { useId, useState, useTransition } from "react";
+import { LuPlus, LuX } from "react-icons/lu";
 import { DateTimeField } from "@/components/datetime-field";
-import { Sheet, SheetActions } from "@/components/overlay";
 import {
   Alert,
   Button,
@@ -14,14 +13,12 @@ import {
   FieldError,
   InfoNote,
   Input,
-  Pill,
   Select,
-  Spinner,
   Textarea,
   cn,
 } from "@/components/ui";
 import { BATAS, hanyaAngka } from "@/lib/validation";
-import { ambilUnit, buatPeminjaman, opsiGantiUnit, type UnitTersedia } from "../actions";
+import { buatPeminjaman } from "../actions";
 
 type FieldErrors = Record<string, string[] | undefined>;
 
@@ -37,6 +34,9 @@ const TERKUNCI = "bg-gray-100! text-gray-600! border-gray-300! font-medium curso
 
 type PermintaanBarang ={ kategori_id: number; kategori_nama: string; jumlah: number };
 
+/** Kategori dengan jumlah unit yang masih tersedia. */
+export type KategoriStok = { id: number; nama: string; tersedia: number };
+
 /** Akun User yang bisa dipilih admin sebagai peminjam. */
 export type OpsiPeminjam = { id: string; nama: string; kontak: string; unit: string };
 
@@ -48,7 +48,8 @@ export function PeminjamanForm({
   peminjamList = [],
   peminjamError,
 }: {
-  kategori: { id: number; nama: string }[];
+  /** Hanya kategori yang masih punya unit tersedia (kategori_tersedia). */
+  kategori: KategoriStok[];
   defaultKeluar: string;
   defaultKembali: string;
   user?: PeminjamanFormUser;
@@ -56,13 +57,10 @@ export function PeminjamanForm({
   /** Pesan bila daftar peminjam gagal dimuat (mis. migration belum dijalankan). */
   peminjamError?: string;
 }) {
-  const [units, setUnits] = useState<UnitTersedia[]>([]);
   const [kategoriId, setKategoriId] = useState<string>("");
   const [jumlah, setJumlah] = useState("1");
   const [unitError, setUnitError] = useState<string | null>(null);
-  const [adding, startAdding] = useTransition();
-  const [ganti, setGanti] = useState<UnitTersedia | null>(null);
-  // Role User: hanya kategori + jumlah, unit dipilihkan sistem saat disimpan.
+  // Administrasi & User: hanya kategori + jumlah, unit dipilihkan sistem saat disimpan.
   const [permintaan, setPermintaan] = useState<PermintaanBarang[]>([]);
   const isUserRole = !!user?.isUserRole;
 
@@ -91,28 +89,6 @@ export function PeminjamanForm({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const fe = (k: string) => fieldErrors[k]?.[0];
 
-  function tambahUnit() {
-    setUnitError(null);
-    if (!kategoriId) {
-      setUnitError("Pilih kategori terlebih dahulu.");
-      return;
-    }
-    const n = Number(jumlah);
-    if (!Number.isInteger(n) || n < 1 || n > BATAS.jumlahUnitMax) {
-      setUnitError(`Jumlah harus angka 1–${BATAS.jumlahUnitMax}.`);
-      return;
-    }
-    startAdding(async () => {
-      const res = await ambilUnit(Number(kategoriId), n, units.map((u) => u.id));
-      if (!res.ok) {
-        setUnitError(res.fieldErrors?.jumlah?.[0] ?? res.error);
-        return;
-      }
-      setUnits((prev) => [...prev, ...(res.data ?? [])]);
-      setJumlah("1");
-    });
-  }
-
   function tambahPermintaan() {
     setUnitError(null);
     const kat = kategori.find((k) => String(k.id) === kategoriId);
@@ -128,6 +104,10 @@ export function PeminjamanForm({
     const total = (permintaan.find((p) => p.kategori_id === kat.id)?.jumlah ?? 0) + n;
     if (total > BATAS.jumlahUnitMax) {
       setUnitError(`Jumlah ${kat.nama} maksimal ${BATAS.jumlahUnitMax}.`);
+      return;
+    }
+    if (total > kat.tersedia) {
+      setUnitError(`Hanya tersedia ${kat.tersedia} unit ${kat.nama}.`);
       return;
     }
     setPermintaan((prev) =>
@@ -152,8 +132,7 @@ export function PeminjamanForm({
         keperluan,
         tgl_peminjaman: String(formData.get("tgl_peminjaman") ?? ""),
         tgl_rencana_kembali: String(formData.get("tgl_rencana_kembali") ?? ""),
-        aset_ids: isUserRole ? [] : units.map((u) => u.id),
-        permintaan: isUserRole ? permintaan.map((p) => ({ kategori_id: p.kategori_id, jumlah: p.jumlah })) : [],
+        permintaan: permintaan.map((p) => ({ kategori_id: p.kategori_id, jumlah: p.jumlah })),
         perlu_pemasangan: perluPemasangan,
       });
       // Kalau berhasil, server action melakukan redirect ke halaman detail.
@@ -296,14 +275,19 @@ export function PeminjamanForm({
 
       <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
         <Card>
-          <CardTitle className="mb-3">{isUserRole ? "Barang yang Diminta" : "Barang yang Dipinjam"}</CardTitle>
+          <CardTitle className="mb-3">Barang yang Dipinjam</CardTitle>
+          {kategori.length === 0 ? (
+            // Semua kategori stoknya habis: form barang disembunyikan.
+            <Alert tone="warning">Tidak ada barang yang tersedia untuk dipinjam.</Alert>
+          ) : (
+          <>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
             <Field id="kategori" label="Kategori">
               <Select id="kategori" value={kategoriId} onChange={(e) => setKategoriId(e.target.value)}>
                 <option value="">Pilih kategori</option>
                 {kategori.map((k) => (
                   <option key={k.id} value={k.id}>
-                    {k.nama}
+                    {k.nama} ({k.tersedia} tersedia)
                   </option>
                 ))}
               </Select>
@@ -320,30 +304,25 @@ export function PeminjamanForm({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    if (isUserRole) tambahPermintaan();
-                    else tambahUnit();
+                    tambahPermintaan();
                   }
                 }}
               />
             </Field>
           </div>
-          <Button
-            variant="secondary"
-            block
-            className="mt-4"
-            onClick={isUserRole ? tambahPermintaan : tambahUnit}
-            loading={!isUserRole && adding}
-          >
-            {(isUserRole || !adding) && <LuPlus className="h-4 w-4" aria-hidden />}
-            {isUserRole ? "Tambah Barang" : "Tambah Unit"}
+          <Button variant="secondary" block className="mt-4" onClick={tambahPermintaan}>
+            <LuPlus className="h-4 w-4" aria-hidden />
+            Tambah Barang
           </Button>
+          </>
+          )}
           {unitError && (
             <Alert tone="danger" onDismiss={() => setUnitError(null)} className="mt-3">
               {unitError}
             </Alert>
           )}
 
-          {isUserRole && permintaan.length > 0 && (
+          {permintaan.length > 0 && (
             <ul className="mt-4 space-y-3" aria-label="Barang diminta">
               {permintaan.map((p) => (
                 <li
@@ -362,39 +341,6 @@ export function PeminjamanForm({
                   >
                     Hapus
                   </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {!isUserRole && units.length > 0 && (
-            <ul className="mt-4 space-y-3" aria-label="Unit dipilih">
-              {units.map((u) => (
-                <li key={u.id} data-unit-draft className="rounded-lg border border-gray-200 p-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p data-kode-unit className="font-bold text-gray-900">
-                        {u.kode_aset}
-                      </p>
-                      <p className="mt-0.5 text-[15px] break-words text-gray-900">{u.nama_aset}</p>
-                      <p className="text-sm text-gray-500">{u.kategori_nama}</p>
-                    </div>
-                    <Pill tone="green">Ready</Pill>
-                  </div>
-                  <div className="mt-2 flex justify-end gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => setGanti(u)}>
-                      <LuArrowLeftRight className="h-4 w-4" aria-hidden />
-                      Ganti
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-red-800 hover:bg-red-50"
-                      onClick={() => setUnits((prev) => prev.filter((x) => x.id !== u.id))}
-                    >
-                      Hapus
-                    </Button>
-                  </div>
                 </li>
               ))}
             </ul>
@@ -421,15 +367,11 @@ export function PeminjamanForm({
           </div>
 
           <InfoNote className="mt-4">
-            {isUserRole
-              ? permintaan.length === 0
-                ? "Belum ada barang. Pilih kategori dan jumlah, lalu tekan Tambah Barang. Unit dipilihkan otomatis oleh sistem saat disimpan; Sarpras dapat menyesuaikan sebelum pemasangan."
-                : `${permintaan.reduce((s, p) => s + p.jumlah, 0)} unit diminta. Unit dipilihkan otomatis saat disimpan.`
-              : units.length === 0
-                ? "Belum ada unit. Pilih kategori dan jumlah, lalu tekan Tambah Unit. Sistem mengambil unit tersedia dengan kode terkecil."
-                : `${units.length} unit dipilih.`}
+            {permintaan.length === 0
+              ? "Belum ada barang. Pilih kategori dan jumlah, lalu tekan Tambah Barang. Minimal 1 unit. Unit dipilihkan otomatis oleh sistem saat disimpan; Sarpras dapat menukar unit di kategori yang sama sebelum pemasangan."
+              : `${permintaan.reduce((s, p) => s + p.jumlah, 0)} unit diminta. Unit dipilihkan otomatis saat disimpan.`}
           </InfoNote>
-          <FieldError>{fe("aset_ids") ?? fe("permintaan")}</FieldError>
+          <FieldError>{fe("permintaan")}</FieldError>
         </Card>
 
         {saveError && (
@@ -441,110 +383,12 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || (isUserRole ? permintaan.length === 0 : units.length === 0)}>
+          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || kategori.length === 0 || permintaan.length === 0}>
             Simpan
           </Button>
         </div>
       </div>
-
-      {ganti && (
-        <GantiDraftSheet
-          unit={ganti}
-          kecuali={units.map((u) => u.id)}
-          onClose={() => setGanti(null)}
-          onPilih={(baru) => {
-            setUnits((prev) => prev.map((u) => (u.id === ganti.id ? baru : u)));
-            setGanti(null);
-          }}
-        />
-      )}
     </form>
-  );
-}
-
-/** Ganti: pilih unit lain yang tersedia di kategori yang sama (aturan 6.1). */
-function GantiDraftSheet({
-  unit,
-  kecuali,
-  onClose,
-  onPilih,
-}: {
-  unit: UnitTersedia;
-  kecuali: number[];
-  onClose: () => void;
-  onPilih: (baru: UnitTersedia) => void;
-}) {
-  const [opsi, setOpsi] = useState<UnitTersedia[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pilihan, setPilihan] = useState("");
-  const [kecualiAwal] = useState(kecuali);
-
-  useEffect(() => {
-    let aktif = true;
-    opsiGantiUnit(unit.kategori_id, kecualiAwal).then((res) => {
-      if (!aktif) return;
-      if (res.ok) setOpsi(res.data ?? []);
-      else setError(res.error);
-    });
-    return () => {
-      aktif = false;
-    };
-  }, [unit.kategori_id, kecualiAwal]);
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={`Ganti Unit ${unit.kode_aset}`}
-      description={`Pilih unit ${unit.kategori_nama} lain yang tersedia`}
-      footer={
-        <SheetActions>
-          <Button variant="secondary" onClick={onClose}>
-            Batal
-          </Button>
-          <Button
-            disabled={!pilihan}
-            onClick={() => {
-              const baru = opsi?.find((o) => o.id === Number(pilihan));
-              if (baru) onPilih(baru);
-            }}
-          >
-            Ganti Unit
-          </Button>
-        </SheetActions>
-      }
-    >
-      {error && (
-        <Alert tone="danger" className="mb-4">
-          {error}
-        </Alert>
-      )}
-      {opsi === null && !error ? (
-        <p className="flex items-center gap-2 text-sm text-gray-500">
-          <Spinner className="h-4 w-4" /> Memuat unit tersedia...
-        </p>
-      ) : opsi && opsi.length === 0 ? (
-        <p className="text-sm text-gray-500">Tidak ada unit lain yang tersedia di kategori ini.</p>
-      ) : (
-        <Field id="unit_pengganti" label={`Unit pengganti (${unit.kategori_nama})`}>
-          <Select
-            id="unit_pengganti"
-            aria-label={`Ganti ${unit.kode_aset}`}
-            value={pilihan}
-            onChange={(e) => setPilihan(e.target.value)}
-          >
-            <option value="" disabled>
-              Pilih unit pengganti
-            </option>
-            {(opsi ?? []).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.kode_aset} — {o.nama_aset}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
-    </Sheet>
   );
 }
 

@@ -14,7 +14,7 @@ import { witaInputToIso, formatWita } from "@/lib/datetime";
 import { STATUS_PEMINJAMAN_LIST, type StatusPeminjaman } from "@/lib/labels";
 import { BATAS, namaOrang, nomorKontak, teks } from "@/lib/validation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { kirimNotifikasiTelegram, pesanPembatalan, pesanPengajuanBaru } from "@/lib/telegram";
+import { kirimNotifikasiTelegram, pesanBarangDiubah, pesanPembatalan, pesanPengajuanBaru } from "@/lib/telegram";
 
 const HARI_MS = 24 * 3600_000;
 import { createClient } from "@/lib/supabase/server";
@@ -30,45 +30,13 @@ export type UnitTersedia = {
 const idSchema = z.coerce.number().int().positive();
 const idsSchema = z.array(idSchema).max(200);
 
-/** + Tambah Unit: ambil N unit tersedia dengan kode terkecil (atau tolak semuanya). */
-export async function ambilUnit(
-  kategoriId: number,
-  jumlah: number,
-  kecuali: number[],
-): Promise<ActionResult<UnitTersedia[]>> {
-  return runAction<UnitTersedia[]>(async () => {
-    await authorize("peminjaman.create");
-    const parsed = z
-      .object({
-        kategoriId: idSchema,
-        jumlah: z.coerce
-          .number("Jumlah harus angka.")
-          .int("Jumlah harus bilangan bulat.")
-          .min(1, "Jumlah minimal 1.")
-          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
-        kecuali: idsSchema,
-      })
-      .safeParse({ kategoriId, jumlah, kecuali });
-    if (!parsed.success) return validationError(parsed.error);
-
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("ambil_unit_tersedia", {
-      p_kategori_id: parsed.data.kategoriId,
-      p_jumlah: parsed.data.jumlah,
-      p_kecuali_aset: parsed.data.kecuali,
-    });
-    if (error) return { ok: false, error: dbErrorMessage(error) };
-    return { ok: true, data: data ?? [] };
-  });
-}
-
-/** Opsi untuk aksi Ganti: unit lain yang tersedia di kategori yang sama. */
+/** Opsi untuk aksi Ganti (Sarpras): unit lain yang tersedia di kategori yang sama. */
 export async function opsiGantiUnit(
   kategoriId: number,
   kecuali: number[],
 ): Promise<ActionResult<UnitTersedia[]>> {
   return runAction<UnitTersedia[]>(async () => {
-    await authorize(["peminjaman.create", "pemasangan.create", "peminjaman.update"]);
+    await authorize("pemasangan.create");
     const kid = idSchema.parse(kategoriId);
     const ids = idsSchema.parse(kecuali);
 
@@ -79,10 +47,10 @@ export async function opsiGantiUnit(
   });
 }
 
-/** Admin: ubah unit peminjaman sebelum pemasangan (unit lama tetap tersedia). */
+/** Sarpras: tukar unit dengan unit lain di kategori yang sama sebelum pemasangan (unit lama tetap tersedia). */
 export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): Promise<ActionResult> {
   return runAction(async () => {
-    await authorize("peminjaman.update");
+    await authorize("pemasangan.create");
     const parsed = z.object({ detailId: idSchema, asetBaruId: idSchema }).safeParse({ detailId, asetBaruId });
     if (!parsed.success) return validationError(parsed.error);
 
@@ -98,6 +66,93 @@ export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): 
   });
 }
 
+const ubahItemSchema = z.object({
+  peminjamanId: idSchema,
+  // Kondisi akhir per kategori; jumlah 0 = kategori dihapus.
+  permintaan: z
+    .array(
+      z.object({
+        kategori_id: idSchema,
+        jumlah: z.coerce
+          .number("Jumlah harus angka.")
+          .int("Jumlah harus bilangan bulat.")
+          .min(0, "Jumlah minimal 0.")
+          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
+      }),
+    )
+    .max(20),
+});
+
+/**
+ * Administrasi & User (pencatat/peminjam): ubah barang per kategori sebelum pemasangan.
+ * Unit dipilihkan / dilepas oleh sistem. Minimal 1 unit; bila unit kurang, tidak ada yang disimpan.
+ */
+export async function ubahItemPeminjaman(input: z.input<typeof ubahItemSchema>): Promise<ActionResult> {
+  return runAction(async () => {
+    // Izin per peminjaman (pencatat/peminjam) dicek di database.
+    const user = await authorize(["peminjaman.update", "peminjaman.create"]);
+    const parsed = ubahItemSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+    const { peminjamanId, permintaan } = parsed.data;
+    if (permintaan.reduce((s, p) => s + p.jumlah, 0) < 1) {
+      return {
+        ok: false,
+        error: "Peminjaman harus memiliki minimal 1 unit. Jika tidak jadi meminjam, gunakan Batalkan Peminjaman.",
+      };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("ubah_item_peminjaman", {
+      p_peminjaman_id: peminjamanId,
+      p_permintaan: permintaan,
+    });
+    if (error) return { ok: false, error: dbErrorMessage(error) };
+    const hasil = data?.[0];
+
+    // ── Notifikasi Telegram ke Sarpras (pemasangan.create) ──────────────
+    const admin = createAdminClient();
+    const { data: chatRows } = await admin.rpc("telegram_chat_ids_by_permission", {
+      p_permission: "pemasangan.create",
+    });
+    const chatIds = (chatRows ?? []).map((r: { chat_id: string }) => r.chat_id);
+    if (chatIds.length > 0) {
+      const [{ data: pmj }, { data: detailRows }] = await Promise.all([
+        admin
+          .from("peminjaman")
+          .select("kode_peminjaman, nama_peminjam, divisi_peminjam, ruangan")
+          .eq("id", peminjamanId)
+          .single(),
+        admin.from("detail_peminjaman").select("aset:aset_id(kode_aset)").eq("peminjaman_id", peminjamanId),
+      ]);
+      if (pmj) {
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+        await kirimNotifikasiTelegram(
+          chatIds,
+          pesanBarangDiubah({
+            kodePeminjaman: pmj.kode_peminjaman,
+            namaPeminjam: pmj.nama_peminjam,
+            divisi: pmj.divisi_peminjam,
+            ruangan: pmj.ruangan,
+            barang:
+              (detailRows ?? [])
+                .map((r: { aset: { kode_aset: string } | null }) => r.aset?.kode_aset)
+                .filter(Boolean)
+                .join(", ") || "-",
+            ditambah: hasil?.ditambah || "-",
+            dihapus: hasil?.dihapus || "-",
+            diubahOleh: `${user.nama} (${user.roleNama})`,
+            linkDetail: `${appUrl}/peminjaman/${peminjamanId}`,
+          }),
+        );
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────
+
+    refresh();
+    return { ok: true, message: "Barang peminjaman berhasil diubah." };
+  });
+}
+
 /** Tanggal WITA (yyyy-MM-ddTHH:mm) → ISO; tambahkan issue bila tidak valid. */
 function keIso(v: string, ctx: z.RefinementCtx, path: string): string {
   try {
@@ -108,28 +163,23 @@ function keIso(v: string, ctx: z.RefinementCtx, path: string): string {
   }
 }
 
+const permintaanItemSchema = z.object({
+  kategori_id: idSchema,
+  jumlah: z.coerce
+    .number("Jumlah harus angka.")
+    .int("Jumlah harus bilangan bulat.")
+    .min(1, "Jumlah minimal 1.")
+    .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
+});
+
 const dataPeminjamSchema = z.object({
   nama_peminjam: namaOrang("Nama peminjam"),
   kontak_peminjam: nomorKontak,
   divisi_peminjam: teks("Divisi", BATAS.divisi),
   ruangan: teks("Ruangan", BATAS.ruangan),
   keperluan: teks("Keperluan", BATAS.keperluan),
-  // Staff memilih unit sendiri (aset_ids); role User hanya mengirim kategori + jumlah (permintaan).
-  aset_ids: z.array(idSchema).max(200).optional().default([]),
-  permintaan: z
-    .array(
-      z.object({
-        kategori_id: idSchema,
-        jumlah: z.coerce
-          .number("Jumlah harus angka.")
-          .int("Jumlah harus bilangan bulat.")
-          .min(1, "Jumlah minimal 1.")
-          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
-      }),
-    )
-    .max(20)
-    .optional()
-    .default([]),
+  // Administrasi & User hanya mengirim kategori + jumlah; unit dipilihkan sistem (kode terkecil yang tersedia).
+  permintaan: z.array(permintaanItemSchema).max(20).optional().default([]),
   perlu_pemasangan: z.boolean().optional().default(true),
 });
 
@@ -219,27 +269,21 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
     }
     const d = { ...dataP.data, ...jadwal.data };
 
-    // Role User hanya mengirim kategori + jumlah: sistem memilihkan unit (kode terkecil yang tersedia).
-    // Staff lain tetap memilih unit sendiri lewat aset_ids.
-    let asetIds = d.aset_ids;
-    if (user.roleNama === "User") {
-      if (d.permintaan.length === 0) {
-        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: ["Tambahkan minimal satu barang."] } };
+    // Kategori + jumlah → sistem memilihkan unit (kode terkecil yang tersedia). Minimal 1 unit.
+    if (d.permintaan.length === 0) {
+      return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: ["Tambahkan minimal satu barang."] } };
+    }
+    const asetIds: number[] = [];
+    for (const row of d.permintaan) {
+      const { data: unit, error: errUnit } = await supabase.rpc("ambil_unit_tersedia", {
+        p_kategori_id: row.kategori_id,
+        p_jumlah: row.jumlah,
+        p_kecuali_aset: asetIds,
+      });
+      if (errUnit) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
       }
-      asetIds = [];
-      for (const row of d.permintaan) {
-        const { data: unit, error: errUnit } = await supabase.rpc("ambil_unit_tersedia", {
-          p_kategori_id: row.kategori_id,
-          p_jumlah: row.jumlah,
-          p_kecuali_aset: asetIds,
-        });
-        if (errUnit) {
-          return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
-        }
-        asetIds.push(...(unit ?? []).map((u: { id: number }) => u.id));
-      }
-    } else if (asetIds.length === 0) {
-      return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { aset_ids: ["Tambahkan minimal satu unit."] } };
+      asetIds.push(...(unit ?? []).map((u: { id: number }) => u.id));
     }
 
     const { data, error } = await supabase.rpc("buat_peminjaman", {

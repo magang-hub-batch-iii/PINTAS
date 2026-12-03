@@ -397,6 +397,11 @@ isOneToOne: false
 "is_active_user":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"kategori_tersedia":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": number,"jumlah_tersedia": number,"nama": string
+            }[]
+                           },
 "kirim_notifikasi":
 { Args: { "p_peminjaman_id": number,"p_permission": string,"p_pesan": string }; Returns: undefined
                            } |
@@ -448,6 +453,11 @@ isOneToOne: false
                            },
 "ubah_peminjaman":
 { Args: { "p_divisi_peminjam": string,"p_keperluan": string,"p_keterangan"?: string,"p_kontak_peminjam": string,"p_nama_peminjam": string,"p_peminjaman_id": number,"p_ruangan": string,"p_status": Database["public"]['Enums']["status_peminjaman"],"p_tgl_peminjaman": string,"p_tgl_rencana_kembali": string }; Returns: undefined
+                           },
+"ubah_item_peminjaman":
+{ Args: { "p_peminjaman_id": number,"p_permintaan": Json }; Returns: {
+              "ditambah": string,"dihapus": string
+            }[]
                            },
 "ubah_unit_peminjaman":
 { Args: { "p_aset_baru_id": number,"p_detail_id": number }; Returns: undefined
