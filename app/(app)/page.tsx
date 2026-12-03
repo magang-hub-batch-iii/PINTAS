@@ -19,11 +19,13 @@ export default async function DashboardPage() {
 
   if (user.roleNama === "User") {
     const [{ data: kategori }, { data: riwayat }] = await Promise.all([
-      supabase.from("kategori").select("id, nama").order("nama"),
+      // Hanya kategori yang masih punya unit tersedia.
+      supabase.rpc("kategori_tersedia"),
       supabase
         .from("peminjaman")
         .select(PEMINJAMAN_ROW_SELECT)
-        .eq("dicatat_oleh", user.id)
+        // Termasuk peminjaman yang dicatatkan admin atas nama user ini.
+        .or(`peminjam_id.eq.${user.id},dicatat_oleh.eq.${user.id}`)
         .order("tgl_peminjaman", { ascending: false })
         .limit(100),
     ]);
@@ -43,7 +45,7 @@ export default async function DashboardPage() {
           unit: user.unit ?? null,
           kontak: user.kontak ?? null,
         }}
-        kategori={kategori ?? []}
+        kategori={(kategori ?? []).map((k) => ({ id: k.id, nama: k.nama, tersedia: k.jumlah_tersedia }))}
         defaultKeluar={toWitaInput(now)}
         defaultKembali={toWitaInput(kembali)}
         riwayat={(riwayat ?? []).map(toPeminjamanRow)}

@@ -6,6 +6,7 @@ import { ResultAlert, useAction, type ActionResultLike } from "@/components/feed
 import { Sheet, SheetActions } from "@/components/overlay";
 import { Button, Card, EmptyState, Field, Input, Pill, Select, cn } from "@/components/ui";
 import { formatTanggal } from "@/lib/datetime";
+import { ROLE_TELEGRAM } from "@/lib/permissions";
 import { BATAS } from "@/lib/validation";
 import { createAkun, toggleStatusAkun, updateAkun } from "./actions";
 
@@ -226,6 +227,8 @@ function AkunSheet({
 
   const selectedRole = roles.find((r) => String(r.id) === selectedRoleId);
   const isUserRole = selectedRole?.nama?.toLowerCase() === "user";
+  // Telegram hanya untuk Administrasi dan Sarpras (penerima notifikasi bot).
+  const bisaTelegram = !!selectedRole && ROLE_TELEGRAM.includes(selectedRole.nama);
 
   function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -252,7 +255,7 @@ function AkunSheet({
       const res = await updateAkun({
         ...values,
         id: akun!.id,
-        telegram_chat_id: String(formData.get("telegram_chat_id") ?? ""),
+        telegram_chat_id: bisaTelegram ? String(formData.get("telegram_chat_id") ?? "") : "",
       });
       if (!res.ok) return res;
       const statusBerubah = bisaUbahAktif && aktif !== (akun!.status === "aktif");
@@ -398,8 +401,8 @@ function AkunSheet({
             </Field>
           </>
         )}
-        {/* Field Telegram hanya tampil saat edit, bukan create */}
-        {mode === "edit" && (
+        {/* Field Telegram hanya tampil saat edit, dan hanya untuk role Administrasi / Sarpras */}
+        {mode === "edit" && bisaTelegram && (
           <Field
             id="telegram_chat_id"
             label="Telegram Chat ID"

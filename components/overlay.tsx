@@ -159,6 +159,7 @@ export function ConfirmDialog({
   variant = "danger",
   icon = "trash",
   pending,
+  confirmDisabled,
   onConfirm,
   onClose,
   children,
@@ -171,6 +172,8 @@ export function ConfirmDialog({
   variant?: Extract<ButtonVariant, "danger" | "primary">;
   icon?: "trash" | "warning" | "ban" | "none";
   pending?: boolean;
+  /** Tombol konfirmasi dinonaktifkan (mis. isian wajib di children belum diisi). */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children?: ReactNode;
@@ -220,7 +223,7 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onClose} disabled={pending} data-autofocus>
             {cancelLabel}
           </Button>
-          <Button variant={variant} onClick={onConfirm} loading={pending}>
+          <Button variant={variant} onClick={onConfirm} loading={pending} disabled={confirmDisabled}>
             {confirmLabel}
           </Button>
         </div>

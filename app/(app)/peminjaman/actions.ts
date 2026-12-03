@@ -14,7 +14,7 @@ import { witaInputToIso, formatWita } from "@/lib/datetime";
 import { STATUS_PEMINJAMAN_LIST, type StatusPeminjaman } from "@/lib/labels";
 import { BATAS, namaOrang, nomorKontak, teks } from "@/lib/validation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { kirimNotifikasiTelegram, pesanPengajuanBaru } from "@/lib/telegram";
+import { kirimNotifikasiTelegram, pesanBarangDiubah, pesanPembatalan, pesanPengajuanBaru } from "@/lib/telegram";
 
 const HARI_MS = 24 * 3600_000;
 import { createClient } from "@/lib/supabase/server";
@@ -30,45 +30,13 @@ export type UnitTersedia = {
 const idSchema = z.coerce.number().int().positive();
 const idsSchema = z.array(idSchema).max(200);
 
-/** + Tambah Unit: ambil N unit tersedia dengan kode terkecil (atau tolak semuanya). */
-export async function ambilUnit(
-  kategoriId: number,
-  jumlah: number,
-  kecuali: number[],
-): Promise<ActionResult<UnitTersedia[]>> {
-  return runAction<UnitTersedia[]>(async () => {
-    await authorize("peminjaman.create");
-    const parsed = z
-      .object({
-        kategoriId: idSchema,
-        jumlah: z.coerce
-          .number("Jumlah harus angka.")
-          .int("Jumlah harus bilangan bulat.")
-          .min(1, "Jumlah minimal 1.")
-          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
-        kecuali: idsSchema,
-      })
-      .safeParse({ kategoriId, jumlah, kecuali });
-    if (!parsed.success) return validationError(parsed.error);
-
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("ambil_unit_tersedia", {
-      p_kategori_id: parsed.data.kategoriId,
-      p_jumlah: parsed.data.jumlah,
-      p_kecuali_aset: parsed.data.kecuali,
-    });
-    if (error) return { ok: false, error: dbErrorMessage(error) };
-    return { ok: true, data: data ?? [] };
-  });
-}
-
-/** Opsi untuk aksi Ganti: unit lain yang tersedia di kategori yang sama. */
+/** Opsi untuk aksi Ganti (Sarpras): unit lain yang tersedia di kategori yang sama. */
 export async function opsiGantiUnit(
   kategoriId: number,
   kecuali: number[],
 ): Promise<ActionResult<UnitTersedia[]>> {
   return runAction<UnitTersedia[]>(async () => {
-    await authorize(["peminjaman.create", "pemasangan.create", "peminjaman.update"]);
+    await authorize("pemasangan.create");
     const kid = idSchema.parse(kategoriId);
     const ids = idsSchema.parse(kecuali);
 
@@ -79,10 +47,10 @@ export async function opsiGantiUnit(
   });
 }
 
-/** Admin: ubah unit peminjaman sebelum pemasangan (unit lama tetap tersedia). */
+/** Sarpras: tukar unit dengan unit lain di kategori yang sama sebelum pemasangan (unit lama tetap tersedia). */
 export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): Promise<ActionResult> {
   return runAction(async () => {
-    await authorize("peminjaman.update");
+    await authorize("pemasangan.create");
     const parsed = z.object({ detailId: idSchema, asetBaruId: idSchema }).safeParse({ detailId, asetBaruId });
     if (!parsed.success) return validationError(parsed.error);
 
@@ -98,6 +66,93 @@ export async function ubahUnitPeminjaman(detailId: number, asetBaruId: number): 
   });
 }
 
+const ubahItemSchema = z.object({
+  peminjamanId: idSchema,
+  // Kondisi akhir per kategori; jumlah 0 = kategori dihapus.
+  permintaan: z
+    .array(
+      z.object({
+        kategori_id: idSchema,
+        jumlah: z.coerce
+          .number("Jumlah harus angka.")
+          .int("Jumlah harus bilangan bulat.")
+          .min(0, "Jumlah minimal 0.")
+          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
+      }),
+    )
+    .max(20),
+});
+
+/**
+ * Administrasi & User (pencatat/peminjam): ubah barang per kategori sebelum pemasangan.
+ * Unit dipilihkan / dilepas oleh sistem. Minimal 1 unit; bila unit kurang, tidak ada yang disimpan.
+ */
+export async function ubahItemPeminjaman(input: z.input<typeof ubahItemSchema>): Promise<ActionResult> {
+  return runAction(async () => {
+    // Izin per peminjaman (pencatat/peminjam) dicek di database.
+    const user = await authorize(["peminjaman.update", "peminjaman.create"]);
+    const parsed = ubahItemSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+    const { peminjamanId, permintaan } = parsed.data;
+    if (permintaan.reduce((s, p) => s + p.jumlah, 0) < 1) {
+      return {
+        ok: false,
+        error: "Peminjaman harus memiliki minimal 1 unit. Jika tidak jadi meminjam, gunakan Batalkan Peminjaman.",
+      };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("ubah_item_peminjaman", {
+      p_peminjaman_id: peminjamanId,
+      p_permintaan: permintaan,
+    });
+    if (error) return { ok: false, error: dbErrorMessage(error) };
+    const hasil = data?.[0];
+
+    // ── Notifikasi Telegram ke Sarpras (pemasangan.create) ──────────────
+    const admin = createAdminClient();
+    const { data: chatRows } = await admin.rpc("telegram_chat_ids_by_permission", {
+      p_permission: "pemasangan.create",
+    });
+    const chatIds = (chatRows ?? []).map((r: { chat_id: string }) => r.chat_id);
+    if (chatIds.length > 0) {
+      const [{ data: pmj }, { data: detailRows }] = await Promise.all([
+        admin
+          .from("peminjaman")
+          .select("kode_peminjaman, nama_peminjam, divisi_peminjam, ruangan")
+          .eq("id", peminjamanId)
+          .single(),
+        admin.from("detail_peminjaman").select("aset:aset_id(kode_aset)").eq("peminjaman_id", peminjamanId),
+      ]);
+      if (pmj) {
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+        await kirimNotifikasiTelegram(
+          chatIds,
+          pesanBarangDiubah({
+            kodePeminjaman: pmj.kode_peminjaman,
+            namaPeminjam: pmj.nama_peminjam,
+            divisi: pmj.divisi_peminjam,
+            ruangan: pmj.ruangan,
+            barang:
+              (detailRows ?? [])
+                .map((r: { aset: { kode_aset: string } | null }) => r.aset?.kode_aset)
+                .filter(Boolean)
+                .join(", ") || "-",
+            ditambah: hasil?.ditambah || "-",
+            dihapus: hasil?.dihapus || "-",
+            diubahOleh: `${user.nama} (${user.roleNama})`,
+            linkDetail: `${appUrl}/peminjaman/${peminjamanId}`,
+          }),
+        );
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────
+
+    refresh();
+    return { ok: true, message: "Barang peminjaman berhasil diubah." };
+  });
+}
+
 /** Tanggal WITA (yyyy-MM-ddTHH:mm) → ISO; tambahkan issue bila tidak valid. */
 function keIso(v: string, ctx: z.RefinementCtx, path: string): string {
   try {
@@ -108,28 +163,23 @@ function keIso(v: string, ctx: z.RefinementCtx, path: string): string {
   }
 }
 
+const permintaanItemSchema = z.object({
+  kategori_id: idSchema,
+  jumlah: z.coerce
+    .number("Jumlah harus angka.")
+    .int("Jumlah harus bilangan bulat.")
+    .min(1, "Jumlah minimal 1.")
+    .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
+});
+
 const dataPeminjamSchema = z.object({
   nama_peminjam: namaOrang("Nama peminjam"),
   kontak_peminjam: nomorKontak,
   divisi_peminjam: teks("Divisi", BATAS.divisi),
   ruangan: teks("Ruangan", BATAS.ruangan),
   keperluan: teks("Keperluan", BATAS.keperluan),
-  // Staff memilih unit sendiri (aset_ids); role User hanya mengirim kategori + jumlah (permintaan).
-  aset_ids: z.array(idSchema).max(200).optional().default([]),
-  permintaan: z
-    .array(
-      z.object({
-        kategori_id: idSchema,
-        jumlah: z.coerce
-          .number("Jumlah harus angka.")
-          .int("Jumlah harus bilangan bulat.")
-          .min(1, "Jumlah minimal 1.")
-          .max(BATAS.jumlahUnitMax, `Jumlah maksimal ${BATAS.jumlahUnitMax}.`),
-      }),
-    )
-    .max(20)
-    .optional()
-    .default([]),
+  // Administrasi & User hanya mengirim kategori + jumlah; unit dipilihkan sistem (kode terkecil yang tersedia).
+  permintaan: z.array(permintaanItemSchema).max(20).optional().default([]),
   perlu_pemasangan: z.boolean().optional().default(true),
 });
 
@@ -165,13 +215,52 @@ const jadwalSchema = z
     }
   });
 
-type PeminjamanInputData = z.input<typeof dataPeminjamSchema> & z.input<typeof jadwalSchema>;
+type PeminjamanInputData = z.input<typeof dataPeminjamSchema> &
+  z.input<typeof jadwalSchema> & {
+    /** Admin: id akun User yang dipilih sebagai peminjam. Diabaikan untuk role User. */
+    peminjam_id?: string;
+  };
 
 export type PeminjamanInput = PeminjamanInputData;
 
 export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResult> {
   const result = await runAction<{ id: number }>(async () => {
     const user = await authorize("peminjaman.create");
+    const supabase = await createClient();
+    let peminjamId: string | undefined;
+    // Role User: data peminjam selalu dari akun (staff_it), isian dari browser diabaikan.
+    if (user.roleNama !== "User") {
+      // Admin wajib memilih peminjam dari daftar akun User; datanya diambil dari akun tersebut.
+      const pid = z.uuid().safeParse(input.peminjam_id);
+      if (!pid.success) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { peminjam_id: ["Pilih peminjam terlebih dahulu."] } };
+      }
+      const { data: daftar, error: errDaftar } = await supabase.rpc("daftar_peminjam");
+      if (errDaftar) return { ok: false, error: dbErrorMessage(errDaftar) };
+      const akun = (daftar ?? []).find((p) => p.id === pid.data);
+      if (!akun) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { peminjam_id: ["Peminjam tidak ditemukan atau sudah non-aktif."] } };
+      }
+      const nama = akun.nama?.trim() ?? "";
+      const kontak = akun.kontak?.trim() ?? "";
+      const unit = akun.unit?.trim() ?? "";
+      if (!nama || !kontak || !unit) {
+        return { ok: false, error: `Data akun ${nama || "peminjam"} belum lengkap (nama, kontak, atau unit). Lengkapi di Kelola Akun.` };
+      }
+      peminjamId = akun.id;
+      input = { ...input, nama_peminjam: nama, kontak_peminjam: kontak, divisi_peminjam: unit };
+    } else {
+      const nama = user.nama?.trim() ?? "";
+      const kontak = user.kontak?.trim() ?? "";
+      const unit = user.unit?.trim() ?? "";
+      if (!nama || !kontak || !unit) {
+        return {
+          ok: false,
+          error: "Data akun Anda belum lengkap (nama, kontak, atau unit). Hubungi admin untuk melengkapinya di Kelola Akun.",
+        };
+      }
+      input = { ...input, nama_peminjam: nama, kontak_peminjam: kontak, divisi_peminjam: unit };
+    }
     const dataP = dataPeminjamSchema.safeParse(input);
     const jadwal = jadwalSchema.safeParse(input);
     if (!dataP.success || !jadwal.success) {
@@ -180,29 +269,21 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
     }
     const d = { ...dataP.data, ...jadwal.data };
 
-    const supabase = await createClient();
-
-    // Role User hanya mengirim kategori + jumlah: sistem memilihkan unit (kode terkecil yang tersedia).
-    // Staff lain tetap memilih unit sendiri lewat aset_ids.
-    let asetIds = d.aset_ids;
-    if (user.roleNama === "User") {
-      if (d.permintaan.length === 0) {
-        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: ["Tambahkan minimal satu barang."] } };
+    // Kategori + jumlah → sistem memilihkan unit (kode terkecil yang tersedia). Minimal 1 unit.
+    if (d.permintaan.length === 0) {
+      return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: ["Tambahkan minimal satu barang."] } };
+    }
+    const asetIds: number[] = [];
+    for (const row of d.permintaan) {
+      const { data: unit, error: errUnit } = await supabase.rpc("ambil_unit_tersedia", {
+        p_kategori_id: row.kategori_id,
+        p_jumlah: row.jumlah,
+        p_kecuali_aset: asetIds,
+      });
+      if (errUnit) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
       }
-      asetIds = [];
-      for (const row of d.permintaan) {
-        const { data: unit, error: errUnit } = await supabase.rpc("ambil_unit_tersedia", {
-          p_kategori_id: row.kategori_id,
-          p_jumlah: row.jumlah,
-          p_kecuali_aset: asetIds,
-        });
-        if (errUnit) {
-          return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
-        }
-        asetIds.push(...(unit ?? []).map((u: { id: number }) => u.id));
-      }
-    } else if (asetIds.length === 0) {
-      return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { aset_ids: ["Tambahkan minimal satu unit."] } };
+      asetIds.push(...(unit ?? []).map((u: { id: number }) => u.id));
     }
 
     const { data, error } = await supabase.rpc("buat_peminjaman", {
@@ -215,6 +296,7 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       p_tgl_rencana_kembali: d.tgl_rencana_kembali,
       p_aset_ids: asetIds,
       p_perlu_pemasangan: d.perlu_pemasangan,
+      p_peminjam_id: peminjamId,
     });
     if (error || !data?.[0]) return { ok: false, error: error ? dbErrorMessage(error) : "Gagal menyimpan." };
 
@@ -267,18 +349,59 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
 
 export async function batalkanPeminjaman(id: number, alasan: string): Promise<ActionResult> {
   return runAction(async () => {
-    await authorize("peminjaman.cancel");
+    // Admin & Sarpras punya peminjaman.cancel; pencatat/peminjam (role User) cukup peminjaman.create.
+    // Database (batalkan_peminjaman) yang memutuskan boleh tidaknya untuk peminjaman ini.
+    const user = await authorize(["peminjaman.cancel", "peminjaman.create"]);
     const pid = idSchema.parse(id);
-    const cek = z.string().trim().max(BATAS.alasan, `Alasan maksimal ${BATAS.alasan} karakter.`).safeParse(alasan ?? "");
-    if (!cek.success) return { ok: false, error: cek.error.issues[0].message };
+    const cek = teks("Alasan pembatalan", BATAS.alasan).safeParse(alasan ?? "");
+    if (!cek.success) return { ok: false, error: cek.error.issues[0].message, fieldErrors: { alasan: [cek.error.issues[0].message] } };
     const alasanBersih = cek.data;
 
     const supabase = await createClient();
     const { error } = await supabase.rpc("batalkan_peminjaman", {
       p_peminjaman_id: pid,
-      p_alasan: alasanBersih ? `Dibatalkan: ${alasanBersih}` : "Dibatalkan",
+      p_alasan: alasanBersih,
     });
     if (error) return { ok: false, error: dbErrorMessage(error) };
+
+    // ── Notifikasi Telegram ke Administrasi (peminjaman.view) ────────────
+    const admin = createAdminClient();
+    const { data: chatRows } = await admin.rpc("telegram_chat_ids_by_permission", {
+      p_permission: "peminjaman.view",
+    });
+    const chatIds = (chatRows ?? []).map((r: { chat_id: string }) => r.chat_id);
+    if (chatIds.length > 0) {
+      const [{ data: pmj }, { data: detailRows }] = await Promise.all([
+        admin
+          .from("peminjaman")
+          .select("kode_peminjaman, nama_peminjam, divisi_peminjam, ruangan")
+          .eq("id", pid)
+          .single(),
+        admin.from("detail_peminjaman").select("aset:aset_id(kode_aset)").eq("peminjaman_id", pid),
+      ]);
+      if (pmj) {
+        const namaBarang =
+          (detailRows ?? [])
+            .map((r: { aset: { kode_aset: string } | null }) => r.aset?.kode_aset)
+            .filter(Boolean)
+            .join(", ") || "-";
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+        await kirimNotifikasiTelegram(
+          chatIds,
+          pesanPembatalan({
+            kodePeminjaman: pmj.kode_peminjaman,
+            namaPeminjam: pmj.nama_peminjam,
+            divisi: pmj.divisi_peminjam,
+            ruangan: pmj.ruangan,
+            barang: namaBarang,
+            dibatalkanOleh: `${user.nama} (${user.roleNama})`,
+            alasan: alasanBersih,
+            linkDetail: `${appUrl}/peminjaman/${pid}`,
+          }),
+        );
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────
 
     refresh();
     return { ok: true, message: "Peminjaman dibatalkan. Unit kembali tersedia." };

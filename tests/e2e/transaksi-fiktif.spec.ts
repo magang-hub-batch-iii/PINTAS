@@ -581,7 +581,8 @@ test("Pemeriksaan akhir", async () => {
     return `Admin ${a.join("/")}, Sarpras ${s.join("/")} (Menunggu Pemasangan/Terlambat); TRX-005 di "Menunggu Pemasangan" Sarpras`;
   });
 
-  await cek(sarpras, "A.6", "Sarpras tidak bisa membuat, memperpanjang, membatalkan (UI & API)", async () => {
+  // Sejak fitur #5, Sarpras BOLEH membatalkan (dengan alasan) sebelum pemasangan; yang tetap dilarang: membuat & memperpanjang.
+  await cek(sarpras, "A.6", "Sarpras tidak bisa membuat & memperpanjang (UI & API); tombol Batalkan tersedia", async () => {
     const temuan: string[] = [];
     await sarpras.goto("/");
     await sarpras.getByRole("heading", { name: "Dashboard" }).waitFor();
@@ -596,7 +597,7 @@ test("Pemeriksaan akhir", async () => {
     if (await sarpras.getByRole("link", { name: "Perpanjang" }).count()) temuan.push("tombol Perpanjang tampil");
     await sarpras.goto(`/peminjaman/${p["TRX-005"].id}`);
     await sarpras.getByRole("heading", { name: "Timeline" }).waitFor();
-    if (await sarpras.getByRole("button", { name: "Batalkan" }).count()) temuan.push("tombol Batalkan tampil");
+    if (!(await sarpras.getByRole("button", { name: "Batalkan" }).count())) temuan.push("tombol Batalkan tidak tampil");
 
     const api = await apiSebagai(AKUN.sarpras.email, AKUN.sarpras.password);
     const { data: lpt3 } = await db.from("aset").select("id").eq("kode_aset", "TI-LPT-003").single();
@@ -605,16 +606,17 @@ test("Pemeriksaan akhir", async () => {
       p_tgl_peminjaman: new Date().toISOString(), p_tgl_rencana_kembali: new Date(Date.now() + JAM).toISOString(), p_aset_ids: [lpt3!.id],
     });
     const r2 = await api.rpc("perpanjang_peminjaman", { p_peminjaman_id: p["TRX-003"].id, p_tgl_rencana_kembali: new Date(Date.now() + 5 * HARI).toISOString(), p_alasan: "X" });
-    const r3 = await api.rpc("batalkan_peminjaman", { p_peminjaman_id: p["TRX-005"].id });
+    // Batal tanpa alasan tetap ditolak (alasan wajib); TRX-005 tidak benar-benar dibatalkan di sini.
+    const r3 = await api.rpc("batalkan_peminjaman", { p_peminjaman_id: p["TRX-005"].id, p_alasan: "" });
     const r4 = await api.from("peminjaman").update({ status: "dibatalkan" }).eq("id", p["TRX-005"].id).select();
     if (!r1.error) temuan.push("RPC buat_peminjaman berhasil");
     if (!r2.error) temuan.push("RPC perpanjang_peminjaman berhasil");
-    if (!r3.error) temuan.push("RPC batalkan_peminjaman berhasil");
+    if (!r3.error) temuan.push("RPC batalkan_peminjaman tanpa alasan berhasil");
     if (!r4.error && (r4.data?.length ?? 0) > 0) temuan.push("UPDATE langsung tabel peminjaman berhasil");
     const s5 = await statusPeminjaman(p["TRX-005"].id);
     if (s5 !== "diajukan") temuan.push(`TRX-005 berubah jadi ${s5}`);
     assert(temuan.length === 0, temuan.join("; "));
-    return `UI: menu tidak ada, URL → 403, tombol tidak tampil. API ditolak: buat ("${r1.error!.message}"), perpanjang ("${r2.error!.message}"), batal ("${r3.error!.message}"), UPDATE tabel ("${r4.error?.message ?? "0 baris"}")`;
+    return `UI: menu tidak ada, URL → 403, tombol Perpanjang tidak tampil, tombol Batalkan tampil. API ditolak: buat ("${r1.error!.message}"), perpanjang ("${r2.error!.message}"), batal tanpa alasan ("${r3.error!.message}"), UPDATE tabel ("${r4.error?.message ?? "0 baris"}")`;
   });
 
   await cek(admin, "A.7", "Admin tidak bisa pemasangan & pengembalian (UI & API)", async () => {

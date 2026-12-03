@@ -9,6 +9,7 @@ import {
   validationError,
   type ActionResult,
 } from "@/lib/action";
+import { ROLE_TELEGRAM } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { email as emailSchema, namaOrang, password as passwordSchema } from "@/lib/validation";
 import { createClient } from "@/lib/supabase/server";
@@ -100,9 +101,13 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
     await authorize("user.update");
     const parsed = updateSchema.safeParse(input);
     if (!parsed.success) return validationError(parsed.error);
-    const { id, nama, email, role_id, unit, kontak, password, telegram_chat_id } = parsed.data;
+    const { id, nama, email, role_id, unit, kontak, password } = parsed.data;
 
     const supabase = await createClient();
+
+    // Telegram Chat ID hanya untuk Administrasi dan Sarpras; role lain selalu dikosongkan.
+    const { data: role } = await supabase.from("roles").select("nama").eq("id", role_id).maybeSingle();
+    const telegram_chat_id = role && ROLE_TELEGRAM.includes(role.nama) ? parsed.data.telegram_chat_id : null;
     const { data: before, error: beforeErr } = await supabase
       .from("staff_it")
       .select("email")

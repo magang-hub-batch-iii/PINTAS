@@ -115,3 +115,45 @@ export function pesanPengembalianSelesai(
     `🔗 <a href="${info.linkDetail}">Lihat detail</a>`
   );
 }
+
+/** Escape teks bebas (mis. alasan) supaya aman untuk parse_mode HTML. */
+function escapeHtml(teks: string): string {
+  return teks.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export function pesanPembatalan(
+  info: Omit<InfoPeminjaman, "tglPeminjaman" | "tglRencanaKembali"> & { dibatalkanOleh: string; alasan: string },
+): string {
+  return (
+    `❌ <b>Peminjaman Dibatalkan</b>\n\n` +
+    `📋 Kode: <b>${info.kodePeminjaman}</b>\n` +
+    `👤 Peminjam: ${info.namaPeminjam} (${info.divisi})\n` +
+    `📍 Ruangan: ${info.ruangan}\n` +
+    `📦 Barang: ${info.barang}\n` +
+    `🙋 Dibatalkan oleh: ${info.dibatalkanOleh}\n` +
+    `📝 Alasan: ${escapeHtml(info.alasan)}\n\n` +
+    `Unit kembali tersedia.\n` +
+    `🔗 <a href="${info.linkDetail}">Lihat detail</a>`
+  );
+}
+
+export function pesanBarangDiubah(
+  info: Omit<InfoPeminjaman, "tglPeminjaman" | "tglRencanaKembali"> & {
+    ditambah: string;
+    dihapus: string;
+    diubahOleh: string;
+  },
+): string {
+  return (
+    `✏️ <b>Barang Peminjaman Diubah</b>\n\n` +
+    `📋 Kode: <b>${info.kodePeminjaman}</b>\n` +
+    `👤 Peminjam: ${info.namaPeminjam} (${info.divisi})\n` +
+    `📍 Ruangan: ${info.ruangan}\n` +
+    `➕ Ditambah: ${info.ditambah}\n` +
+    `➖ Dihapus: ${info.dihapus}\n` +
+    `📦 Barang sekarang: ${info.barang}\n` +
+    `🙋 Diubah oleh: ${info.diubahOleh}\n\n` +
+    `Siapkan unit sesuai daftar terbaru.\n` +
+    `🔗 <a href="${info.linkDetail}">Lihat detail</a>`
+  );
+}

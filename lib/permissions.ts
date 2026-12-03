@@ -32,3 +32,6 @@ export type Permission = (typeof PERMISSIONS)[number];
 export function hasPermission(perms: readonly string[], p: Permission) {
   return perms.includes(p);
 }
+
+/** Role yang boleh menyimpan Telegram Chat ID (penerima notifikasi bot). Sama dengan migration 20261203000200. */
+export const ROLE_TELEGRAM: readonly string[] = ["Administrasi", "Sarana dan Prasarana"];

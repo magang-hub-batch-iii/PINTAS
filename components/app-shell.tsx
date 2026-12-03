@@ -35,7 +35,7 @@ export function inisial(nama: string) {
 
 export function AppShell({ menu, user, headerRight, children }: Props) {
   const pathname = usePathname();
-  const { tabs, sisa } = tabsFor(menu);
+  const { tabs } = tabsFor(menu);
 
   // Menu paling spesifik yang cocok dengan URL yang aktif.
   const aktif = menu
@@ -113,7 +113,7 @@ export function AppShell({ menu, user, headerRight, children }: Props) {
             </p>
             <div className="flex items-center justify-end gap-1">
               {headerRight}
-              <AccountMenu user={user} sisa={sisa} />
+              <AccountMenu user={user} />
             </div>
           </div>
         </header>
@@ -138,12 +138,12 @@ export function AppShell({ menu, user, headerRight, children }: Props) {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex h-16 flex-col items-center justify-center gap-1 text-center text-[11px] leading-tight tracking-[-0.01em] whitespace-nowrap transition-colors duration-200 sm:text-xs",
+                    "flex h-16 flex-col items-center justify-center gap-1 px-0.5 text-center text-[10.5px] leading-tight tracking-[-0.01em] transition-colors duration-200 sm:text-xs",
                     active ? "font-semibold text-brand-700" : "font-medium text-gray-600 hover:text-gray-900",
                   )}
                 >
-                  <Icon className="h-5 w-5" aria-hidden />
-                  <span>{item.label}</span>
+                  <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                  <span className="line-clamp-2 max-w-full break-words">{item.label}</span>
                 </Link>
               </li>
             );
@@ -168,8 +168,8 @@ function Avatar({ nama, className }: { nama: string; className?: string }) {
   );
 }
 
-/** Avatar di top bar: info akun, menu yang tidak muat di tab bar, dan tombol keluar. */
-function AccountMenu({ user, sisa }: { user: User; sisa: MenuItem[] }) {
+/** Avatar di top bar: info akun dan tombol keluar (tanpa menu navigasi). */
+function AccountMenu({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -210,25 +210,6 @@ function AccountMenu({ user, sisa }: { user: User; sisa: MenuItem[] }) {
               <p className="mt-0.5 truncate text-xs font-medium text-brand-700">{user.roleNama}</p>
             </div>
           </div>
-          {sisa.length > 0 && (
-            <ul className="border-b border-gray-100 p-2 lg:hidden">
-              {sisa.map((item) => {
-                const Icon = ICONS[item.icon];
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={() => setOpen(false)}
-                      className="flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-                    >
-                      <Icon className="h-5 w-5 text-gray-500" aria-hidden />
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
           <form action={logout} className="p-2">
             <button
               type="submit"
