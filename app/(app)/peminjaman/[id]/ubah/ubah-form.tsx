@@ -42,6 +42,12 @@ export function UbahForm({
   const [kontak, setKontak] = useState(awal.kontak_peminjam);
   const [status, setStatus] = useState<StatusPeminjaman>(awal.status);
   const fe = (k: string) => fieldErrors[k]?.[0];
+  // Jadwal: tanggal kembali harus setelah tanggal keluar. Tanggal lampau tetap boleh
+  // (peminjaman lama / status Terlambat).
+  const [keluar, setKeluar] = useState<string | null>(awal.tgl_peminjaman);
+  const [kembali, setKembali] = useState<string | null>(awal.tgl_rencana_kembali);
+  const errKembali =
+    keluar && kembali && kembali <= keluar ? "Tanggal kembali harus setelah tanggal keluar." : undefined;
 
   return (
     <form
@@ -110,15 +116,24 @@ export function UbahForm({
           <CardTitle className="mb-3">Jadwal (WITA)</CardTitle>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="tgl_peminjaman" label="Tanggal Keluar">
-              <DateTimeField id="tgl_peminjaman" name="tgl_peminjaman" defaultValue={awal.tgl_peminjaman} required error={fe("tgl_peminjaman")} />
+              <DateTimeField
+                id="tgl_peminjaman"
+                name="tgl_peminjaman"
+                defaultValue={awal.tgl_peminjaman}
+                onChange={(v) => setKeluar(v)}
+                required
+                error={fe("tgl_peminjaman")}
+              />
             </Field>
             <Field id="tgl_rencana_kembali" label="Tanggal Kembali">
               <DateTimeField
                 id="tgl_rencana_kembali"
                 name="tgl_rencana_kembali"
                 defaultValue={awal.tgl_rencana_kembali}
+                min={keluar ?? undefined}
+                onChange={(v) => setKembali(v)}
                 required
-                error={fe("tgl_rencana_kembali")}
+                error={errKembali ?? fe("tgl_rencana_kembali")}
               />
             </Field>
           </div>
@@ -156,7 +171,7 @@ export function UbahForm({
           <ButtonLink href={`/peminjaman/${peminjamanId}`} variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={pending}>
+          <Button type="submit" loading={pending} disabled={!!errKembali}>
             Simpan Perubahan
           </Button>
         </div>
