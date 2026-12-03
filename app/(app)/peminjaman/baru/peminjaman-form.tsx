@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { LuArrowLeftRight, LuPlus } from "react-icons/lu";
+import { useEffect, useId, useState, useTransition } from "react";
+import { LuArrowLeftRight, LuPlus, LuX } from "react-icons/lu";
 import { DateTimeField } from "@/components/datetime-field";
 import { Sheet, SheetActions } from "@/components/overlay";
 import {
@@ -18,6 +18,7 @@ import {
   Select,
   Spinner,
   Textarea,
+  cn,
 } from "@/components/ui";
 import { BATAS, hanyaAngka } from "@/lib/validation";
 import { ambilUnit, buatPeminjaman, opsiGantiUnit, type UnitTersedia } from "../actions";
@@ -36,16 +37,24 @@ const TERKUNCI = "bg-gray-100! text-gray-600! border-gray-300! font-medium curso
 
 type PermintaanBarang ={ kategori_id: number; kategori_nama: string; jumlah: number };
 
+/** Akun User yang bisa dipilih admin sebagai peminjam. */
+export type OpsiPeminjam = { id: string; nama: string; kontak: string; unit: string };
+
 export function PeminjamanForm({
   kategori,
   defaultKeluar,
   defaultKembali,
   user,
+  peminjamList = [],
+  peminjamError,
 }: {
   kategori: { id: number; nama: string }[];
   defaultKeluar: string;
   defaultKembali: string;
   user?: PeminjamanFormUser;
+  peminjamList?: OpsiPeminjam[];
+  /** Pesan bila daftar peminjam gagal dimuat (mis. migration belum dijalankan). */
+  peminjamError?: string;
 }) {
   const [units, setUnits] = useState<UnitTersedia[]>([]);
   const [kategoriId, setKategoriId] = useState<string>("");
@@ -56,17 +65,24 @@ export function PeminjamanForm({
   // Role User: hanya kategori + jumlah, unit dipilihkan sistem saat disimpan.
   const [permintaan, setPermintaan] = useState<PermintaanBarang[]>([]);
   const isUserRole = !!user?.isUserRole;
-  // Role User: data peminjam diambil dari akun dan tidak bisa diubah. Bila ada yang kosong, form dikunci.
-  const dataAkunKosong = isUserRole
-    ? [
-        !user?.nama.trim() && "nama",
-        !user?.kontak.trim() && "kontak",
-        !user?.unit.trim() && "unit",
-      ].filter((x): x is string => !!x)
+
+  // Admin memilih peminjam dari daftar akun User (tanpa isi manual).
+  const [peminjamId, setPeminjamId] = useState("");
+  const dipilih = peminjamList.find((p) => p.id === peminjamId);
+
+  // Data peminjam selalu dari akun (akun sendiri untuk User, akun terpilih untuk admin) dan tidak bisa diubah.
+  const sumber = isUserRole ? user : dipilih;
+  const dataNama = sumber?.nama ?? "";
+  const dataKontak = sumber?.kontak ?? "";
+  const dataUnit = sumber?.unit ?? "";
+  const dataAkunKosong = sumber
+    ? [!dataNama.trim() && "nama", !dataKontak.trim() && "kontak", !dataUnit.trim() && "unit"].filter(
+        (x): x is string => !!x,
+      )
     : [];
   const dataAkunKurang = dataAkunKosong.length > 0;
+  const keteranganTerisi = isUserRole ? "Terisi otomatis dari akun Anda." : "Terisi otomatis dari akun peminjam.";
 
-  const [kontak, setKontak] = useState(user?.kontak ?? "");
   const [keperluan, setKeperluan] = useState("");
   const [perluPemasangan, setPerluPemasangan] = useState(true);
 
@@ -126,13 +142,12 @@ export function PeminjamanForm({
     setSaveError(null);
     setFieldErrors({});
     startSaving(async () => {
-      const namaVal = user?.isUserRole ? user.nama : String(formData.get("nama_peminjam") ?? "");
-      const kontakVal = user?.isUserRole ? user.kontak : kontak;
-      const unitVal = user?.isUserRole ? user.unit : String(formData.get("divisi_peminjam") ?? "");
+      // Nama/kontak/unit hanya untuk validasi tampilan; server mengambil ulang dari akun peminjam.
       const res = await buatPeminjaman({
-        nama_peminjam: namaVal,
-        kontak_peminjam: kontakVal,
-        divisi_peminjam: unitVal,
+        peminjam_id: isUserRole ? undefined : peminjamId,
+        nama_peminjam: dataNama,
+        kontak_peminjam: dataKontak,
+        divisi_peminjam: dataUnit,
         ruangan: String(formData.get("ruangan") ?? ""),
         keperluan,
         tgl_peminjaman: String(formData.get("tgl_peminjaman") ?? ""),
@@ -164,59 +179,68 @@ export function PeminjamanForm({
           <CardTitle className="mb-3">Data Peminjam</CardTitle>
           {dataAkunKurang && (
             <Alert tone="warning" className="mb-4">
-              Data akun Anda belum lengkap ({dataAkunKosong.join(", ")} masih kosong). Hubungi admin untuk
-              melengkapinya di Kelola Akun sebelum mengajukan peminjaman.
+              {isUserRole
+                ? `Data akun Anda belum lengkap (${dataAkunKosong.join(", ")} masih kosong). Hubungi admin untuk melengkapinya di Kelola Akun sebelum mengajukan peminjaman.`
+                : `Data akun ${dataNama} belum lengkap (${dataAkunKosong.join(", ")} masih kosong). Lengkapi di Kelola Akun terlebih dahulu.`}
             </Alert>
           )}
           <div className="space-y-4">
+            {!isUserRole && (
+              <Field id="peminjam_id" label="Pilih Peminjam" error={fe("peminjam_id")}>
+                {peminjamError ? (
+                  <Alert tone="danger">{peminjamError}</Alert>
+                ) : peminjamList.length === 0 ? (
+                  <InfoNote>Belum ada akun User yang aktif. Buat akun peminjam di Kelola Akun terlebih dahulu.</InfoNote>
+                ) : (
+                  <PilihPeminjam
+                    opsi={peminjamList}
+                    value={peminjamId}
+                    onChange={setPeminjamId}
+                    invalid={!!fe("peminjam_id")}
+                  />
+                )}
+              </Field>
+            )}
             <Field id="nama_peminjam" label="Nama Peminjam" error={fe("nama_peminjam")}>
               <Input
                 id="nama_peminjam"
                 name="nama_peminjam"
-                placeholder="Nama lengkap"
-                maxLength={BATAS.namaOrang}
-                autoComplete="off"
+                placeholder={isUserRole ? "" : "Pilih peminjam di atas"}
+                value={dataNama}
+                readOnly
+                tabIndex={-1}
                 invalid={!!fe("nama_peminjam")}
-                required
-                defaultValue={user?.isUserRole ? user.nama : undefined}
-                readOnly={user?.isUserRole}
-                className={user?.isUserRole ? TERKUNCI : ""}
+                className={TERKUNCI}
               />
-              {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
+              {sumber && <p className="mt-1 text-xs text-gray-500">{keteranganTerisi}</p>}
             </Field>
             <Field id="kontak_peminjam" label="Nomor Kontak" error={fe("kontak_peminjam")}>
               <Input
                 id="kontak_peminjam"
                 name="kontak_peminjam"
                 type="tel"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                placeholder="08xxxxxxxxxx"
-                maxLength={BATAS.kontakMax}
-                value={kontak}
-                onChange={(e) => setKontak(hanyaAngka(e.target.value).slice(0, BATAS.kontakMax))}
-                autoComplete="off"
+                placeholder={isUserRole ? "" : "Pilih peminjam di atas"}
+                value={dataKontak}
+                readOnly
+                tabIndex={-1}
                 invalid={!!fe("kontak_peminjam")}
-                required
-                readOnly={user?.isUserRole}
-                className={user?.isUserRole ? TERKUNCI : ""}
+                className={TERKUNCI}
               />
-              {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
+              {sumber && <p className="mt-1 text-xs text-gray-500">{keteranganTerisi}</p>}
             </Field>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Field id="divisi_peminjam" label="Unit Peminjam" error={fe("divisi_peminjam")}>
                 <Input
                   id="divisi_peminjam"
                   name="divisi_peminjam"
-                  placeholder="Contoh: Unit Radiologi"
-                  maxLength={BATAS.divisi}
+                  placeholder={isUserRole ? "" : "Pilih peminjam di atas"}
+                  value={dataUnit}
+                  readOnly
+                  tabIndex={-1}
                   invalid={!!fe("divisi_peminjam")}
-                  required
-                  defaultValue={user?.isUserRole ? user.unit : undefined}
-                  readOnly={user?.isUserRole}
-                  className={user?.isUserRole ? TERKUNCI : ""}
+                  className={TERKUNCI}
                 />
-                {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
+                {sumber && <p className="mt-1 text-xs text-gray-500">{keteranganTerisi}</p>}
               </Field>
               <Field id="ruangan" label="Ruangan Tempat Peminjaman" error={fe("ruangan")}>
                 <Input
@@ -417,7 +441,7 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={isUserRole ? dataAkunKurang || permintaan.length === 0 : units.length === 0}>
+          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || (isUserRole ? permintaan.length === 0 : units.length === 0)}>
             Simpan
           </Button>
         </div>
@@ -521,5 +545,131 @@ function GantiDraftSheet({
         </Field>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * Satu kolom untuk mencari sekaligus memilih peminjam (combobox).
+ * Ketik nama/unit → daftar yang cocok muncul → klik (atau ↑/↓ + Enter) untuk memilih.
+ */
+function PilihPeminjam({
+  opsi,
+  value,
+  onChange,
+  invalid,
+}: {
+  opsi: OpsiPeminjam[];
+  value: string;
+  onChange: (id: string) => void;
+  invalid?: boolean;
+}) {
+  const listId = useId();
+  const [cari, setCari] = useState("");
+  const [buka, setBuka] = useState(false);
+  const [aktif, setAktif] = useState(0);
+  const dipilih = opsi.find((p) => p.id === value);
+  const label = (p: OpsiPeminjam) => (p.unit ? `${p.nama} — ${p.unit}` : p.nama);
+
+  const kata = cari.trim().toLowerCase();
+  const cocok = kata ? opsi.filter((p) => `${p.nama} ${p.unit}`.toLowerCase().includes(kata)) : opsi;
+
+  function pilih(p: OpsiPeminjam) {
+    onChange(p.id);
+    setCari("");
+    setBuka(false);
+  }
+
+  return (
+    <div className="relative">
+      <Input
+        id="peminjam_id"
+        role="combobox"
+        aria-expanded={buka}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={buka && cocok[aktif] ? `${listId}-${aktif}` : undefined}
+        placeholder="Ketik nama atau unit peminjam"
+        autoComplete="off"
+        invalid={invalid}
+        value={buka || !dipilih ? cari : label(dipilih)}
+        onFocus={() => {
+          setBuka(true);
+          setAktif(0);
+        }}
+        onBlur={() => setBuka(false)}
+        onChange={(e) => {
+          setCari(e.target.value);
+          setBuka(true);
+          setAktif(0);
+          if (value) onChange(""); // mengetik ulang = ganti peminjam
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setBuka(true);
+            setAktif((i) => Math.min(i + 1, cocok.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setAktif((i) => Math.max(i - 1, 0));
+          } else if (e.key === "Enter") {
+            e.preventDefault(); // jangan submit form
+            if (buka && cocok[aktif]) pilih(cocok[aktif]);
+          } else if (e.key === "Escape") {
+            setBuka(false);
+          }
+        }}
+        className={dipilih ? "pr-10" : ""}
+      />
+      {dipilih && !buka && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange("");
+            setCari("");
+          }}
+          className="absolute inset-y-0 right-0 grid w-10 place-items-center text-gray-500 hover:text-gray-900"
+          aria-label="Hapus pilihan peminjam"
+        >
+          <LuX className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+      {buka && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
+        >
+          {cocok.length === 0 ? (
+            <li className="px-3 py-2.5 text-sm text-gray-500">Tidak ada peminjam yang cocok.</li>
+          ) : (
+            cocok.map((p, i) => (
+              <li
+                key={p.id}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={p.id === value}
+                // mousedown supaya terpilih sebelum input kehilangan fokus (blur menutup daftar)
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pilih(p);
+                }}
+                onMouseEnter={() => setAktif(i)}
+                className={cn(
+                  "cursor-pointer px-3 py-2 text-sm",
+                  i === aktif ? "bg-brand-50" : "",
+                  p.id === value ? "font-semibold text-brand-800" : "text-gray-900",
+                )}
+              >
+                <span className="block break-words">{p.nama}</span>
+                <span className="block text-xs text-gray-500">
+                  {p.unit || "Unit belum diisi"}
+                  {p.kontak ? ` · ${p.kontak}` : ""}
+                </span>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   );
 }

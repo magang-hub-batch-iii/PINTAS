@@ -23,7 +23,8 @@ export default async function DashboardPage() {
       supabase
         .from("peminjaman")
         .select(PEMINJAMAN_ROW_SELECT)
-        .eq("dicatat_oleh", user.id)
+        // Termasuk peminjaman yang dicatatkan admin atas nama user ini.
+        .or(`peminjam_id.eq.${user.id},dicatat_oleh.eq.${user.id}`)
         .order("tgl_peminjaman", { ascending: false })
         .limit(100),
     ]);

@@ -165,15 +165,41 @@ const jadwalSchema = z
     }
   });
 
-type PeminjamanInputData = z.input<typeof dataPeminjamSchema> & z.input<typeof jadwalSchema>;
+type PeminjamanInputData = z.input<typeof dataPeminjamSchema> &
+  z.input<typeof jadwalSchema> & {
+    /** Admin: id akun User yang dipilih sebagai peminjam. Diabaikan untuk role User. */
+    peminjam_id?: string;
+  };
 
 export type PeminjamanInput = PeminjamanInputData;
 
 export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResult> {
   const result = await runAction<{ id: number }>(async () => {
     const user = await authorize("peminjaman.create");
+    const supabase = await createClient();
+    let peminjamId: string | undefined;
     // Role User: data peminjam selalu dari akun (staff_it), isian dari browser diabaikan.
-    if (user.roleNama === "User") {
+    if (user.roleNama !== "User") {
+      // Admin wajib memilih peminjam dari daftar akun User; datanya diambil dari akun tersebut.
+      const pid = z.uuid().safeParse(input.peminjam_id);
+      if (!pid.success) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { peminjam_id: ["Pilih peminjam terlebih dahulu."] } };
+      }
+      const { data: daftar, error: errDaftar } = await supabase.rpc("daftar_peminjam");
+      if (errDaftar) return { ok: false, error: dbErrorMessage(errDaftar) };
+      const akun = (daftar ?? []).find((p) => p.id === pid.data);
+      if (!akun) {
+        return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { peminjam_id: ["Peminjam tidak ditemukan atau sudah non-aktif."] } };
+      }
+      const nama = akun.nama?.trim() ?? "";
+      const kontak = akun.kontak?.trim() ?? "";
+      const unit = akun.unit?.trim() ?? "";
+      if (!nama || !kontak || !unit) {
+        return { ok: false, error: `Data akun ${nama || "peminjam"} belum lengkap (nama, kontak, atau unit). Lengkapi di Kelola Akun.` };
+      }
+      peminjamId = akun.id;
+      input = { ...input, nama_peminjam: nama, kontak_peminjam: kontak, divisi_peminjam: unit };
+    } else {
       const nama = user.nama?.trim() ?? "";
       const kontak = user.kontak?.trim() ?? "";
       const unit = user.unit?.trim() ?? "";
@@ -192,8 +218,6 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       return validationError(new z.ZodError(issues));
     }
     const d = { ...dataP.data, ...jadwal.data };
-
-    const supabase = await createClient();
 
     // Role User hanya mengirim kategori + jumlah: sistem memilihkan unit (kode terkecil yang tersedia).
     // Staff lain tetap memilih unit sendiri lewat aset_ids.
@@ -228,6 +252,7 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
       p_tgl_rencana_kembali: d.tgl_rencana_kembali,
       p_aset_ids: asetIds,
       p_perlu_pemasangan: d.perlu_pemasangan,
+      p_peminjam_id: peminjamId,
     });
     if (error || !data?.[0]) return { ok: false, error: error ? dbErrorMessage(error) : "Gagal menyimpan." };
 

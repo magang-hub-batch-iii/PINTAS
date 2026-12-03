@@ -30,7 +30,8 @@ export default async function RiwayatPage({ searchParams }: PageProps<"/riwayat"
     .order("id", { ascending: false });
 
   if (isUserOnly) {
-    query = query.eq("dicatat_oleh", user.id);
+    // Termasuk peminjaman yang dicatatkan admin atas nama user ini.
+    query = query.or(`peminjam_id.eq.${user.id},dicatat_oleh.eq.${user.id}`);
   }
 
   if (cari) query = query.or(cari);
