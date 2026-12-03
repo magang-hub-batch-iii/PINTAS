@@ -17,6 +17,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import { toWitaInput } from "@/lib/datetime";
 import { BATAS, hanyaAngka } from "@/lib/validation";
 import { buatPeminjaman } from "../actions";
 
@@ -83,6 +84,10 @@ export function PeminjamanForm({
 
   const [keperluan, setKeperluan] = useState("");
   const [perluPemasangan, setPerluPemasangan] = useState(true);
+  // Jadwal: tidak boleh sebelum hari ini (WITA), dan tanggal kembali tidak boleh sebelum tanggal keluar.
+  const [hariIni] = useState(() => toWitaInput(new Date()).slice(0, 10) + "T00:00");
+  const [keluar, setKeluar] = useState<string | null>(defaultKeluar);
+  const minKembali = keluar && keluar > hariIni ? keluar : hariIni;
 
   const [saving, startSaving] = useTransition();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -255,6 +260,8 @@ export function PeminjamanForm({
                 id="tgl_peminjaman"
                 name="tgl_peminjaman"
                 defaultValue={defaultKeluar}
+                min={hariIni}
+                onChange={(v) => setKeluar(v)}
                 required
                 error={fe("tgl_peminjaman")}
               />
@@ -264,6 +271,7 @@ export function PeminjamanForm({
                 id="tgl_rencana_kembali"
                 name="tgl_rencana_kembali"
                 defaultValue={defaultKembali}
+                min={minKembali}
                 required
                 error={fe("tgl_rencana_kembali")}
               />

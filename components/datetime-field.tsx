@@ -50,6 +50,7 @@ export function DateTimeField({
   required,
   error,
   tanggalSaja = false,
+  min,
   onChange,
 }: {
   id: string;
@@ -59,6 +60,8 @@ export function DateTimeField({
   required?: boolean;
   error?: string;
   tanggalSaja?: boolean;
+  /** Batas paling awal (yyyy-MM-ddTHH:mm atau yyyy-MM-dd); tanggal sebelumnya tidak bisa dipilih di kalender. */
+  min?: string;
   /** `teks` = isi tampilan; kosong berarti field dikosongkan. */
   onChange?: (lokal: string | null, teks: string) => void;
 }) {
@@ -111,6 +114,7 @@ export function DateTimeField({
         <input
           ref={picker}
           type={tanggalSaja ? "date" : "datetime-local"}
+          min={min}
           tabIndex={-1}
           aria-hidden
           className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0"
