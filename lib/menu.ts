@@ -27,20 +27,17 @@ export function menuFor(permissions: readonly string[], roleNama?: string) {
 }
 
 /**
- * Empat menu untuk tab bar bawah (ponsel/tablet), sesuai wireframe:
- * - yang bisa mencatat peminjaman (Administrasi): Dashboard, Peminjaman Baru, Riwayat, Kelola Akun
- * - lainnya (Sarpras): Dashboard, Data Barang, Kategori, Riwayat
- * Sisa menu tetap bisa dibuka dari menu akun (avatar).
+ * Maksimal lima menu untuk tab bar bawah (Android / layar tanpa sidebar):
+ * - Administrasi: Dashboard, Data Barang, Peminjaman Baru, Riwayat, Kelola Akun
+ * - Sarpras: Dashboard, Data Barang, Riwayat, Kategori
+ * - User: Portal Peminjaman, Peminjaman Baru, Riwayat Saya
+ * Menu akun (avatar) tidak berisi menu navigasi, hanya info akun dan tombol keluar.
  */
 export function tabsFor(menu: MenuItem[]) {
-  const punya = (i: MenuIcon) => menu.some((m) => m.icon === i);
-  const urutan: MenuIcon[] = punya("baru")
-    ? ["dashboard", "baru", "riwayat", "akun", "aset", "kategori"]
-    : ["dashboard", "aset", "kategori", "riwayat", "akun"];
+  const urutan: MenuIcon[] = ["dashboard", "aset", "baru", "riwayat", "akun", "kategori"];
   const tabs = urutan
     .map((i) => menu.find((m) => m.icon === i))
     .filter((m): m is MenuItem => !!m)
-    .slice(0, 4);
-  const sisa = menu.filter((m) => !tabs.includes(m));
-  return { tabs, sisa };
+    .slice(0, 5);
+  return { tabs };
 }
