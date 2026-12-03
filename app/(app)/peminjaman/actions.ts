@@ -172,6 +172,19 @@ export type PeminjamanInput = PeminjamanInputData;
 export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResult> {
   const result = await runAction<{ id: number }>(async () => {
     const user = await authorize("peminjaman.create");
+    // Role User: data peminjam selalu dari akun (staff_it), isian dari browser diabaikan.
+    if (user.roleNama === "User") {
+      const nama = user.nama?.trim() ?? "";
+      const kontak = user.kontak?.trim() ?? "";
+      const unit = user.unit?.trim() ?? "";
+      if (!nama || !kontak || !unit) {
+        return {
+          ok: false,
+          error: "Data akun Anda belum lengkap (nama, kontak, atau unit). Hubungi admin untuk melengkapinya di Kelola Akun.",
+        };
+      }
+      input = { ...input, nama_peminjam: nama, kontak_peminjam: kontak, divisi_peminjam: unit };
+    }
     const dataP = dataPeminjamSchema.safeParse(input);
     const jadwal = jadwalSchema.safeParse(input);
     if (!dataP.success || !jadwal.success) {

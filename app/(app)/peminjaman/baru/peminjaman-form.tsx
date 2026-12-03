@@ -31,7 +31,10 @@ export type PeminjamanFormUser = {
   isUserRole: boolean;
 };
 
-type PermintaanBarang = { kategori_id: number; kategori_nama: string; jumlah: number };
+// Kolom yang terisi dari akun dan tidak bisa diubah. Pakai "!" supaya menimpa bg-white & text-gray-900 bawaan Input.
+const TERKUNCI = "bg-gray-100! text-gray-600! border-gray-300! font-medium cursor-not-allowed select-none focus:ring-0!";
+
+type PermintaanBarang ={ kategori_id: number; kategori_nama: string; jumlah: number };
 
 export function PeminjamanForm({
   kategori,
@@ -53,6 +56,15 @@ export function PeminjamanForm({
   // Role User: hanya kategori + jumlah, unit dipilihkan sistem saat disimpan.
   const [permintaan, setPermintaan] = useState<PermintaanBarang[]>([]);
   const isUserRole = !!user?.isUserRole;
+  // Role User: data peminjam diambil dari akun dan tidak bisa diubah. Bila ada yang kosong, form dikunci.
+  const dataAkunKosong = isUserRole
+    ? [
+        !user?.nama.trim() && "nama",
+        !user?.kontak.trim() && "kontak",
+        !user?.unit.trim() && "unit",
+      ].filter((x): x is string => !!x)
+    : [];
+  const dataAkunKurang = dataAkunKosong.length > 0;
 
   const [kontak, setKontak] = useState(user?.kontak ?? "");
   const [keperluan, setKeperluan] = useState("");
@@ -115,7 +127,7 @@ export function PeminjamanForm({
     setFieldErrors({});
     startSaving(async () => {
       const namaVal = user?.isUserRole ? user.nama : String(formData.get("nama_peminjam") ?? "");
-      const kontakVal = user?.isUserRole ? (user.kontak || kontak) : kontak;
+      const kontakVal = user?.isUserRole ? user.kontak : kontak;
       const unitVal = user?.isUserRole ? user.unit : String(formData.get("divisi_peminjam") ?? "");
       const res = await buatPeminjaman({
         nama_peminjam: namaVal,
@@ -150,6 +162,12 @@ export function PeminjamanForm({
       <div className="space-y-3 lg:space-y-4">
         <Card>
           <CardTitle className="mb-3">Data Peminjam</CardTitle>
+          {dataAkunKurang && (
+            <Alert tone="warning" className="mb-4">
+              Data akun Anda belum lengkap ({dataAkunKosong.join(", ")} masih kosong). Hubungi admin untuk
+              melengkapinya di Kelola Akun sebelum mengajukan peminjaman.
+            </Alert>
+          )}
           <div className="space-y-4">
             <Field id="nama_peminjam" label="Nama Peminjam" error={fe("nama_peminjam")}>
               <Input
@@ -162,7 +180,7 @@ export function PeminjamanForm({
                 required
                 defaultValue={user?.isUserRole ? user.nama : undefined}
                 readOnly={user?.isUserRole}
-                className={user?.isUserRole ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
+                className={user?.isUserRole ? TERKUNCI : ""}
               />
               {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
             </Field>
@@ -180,14 +198,10 @@ export function PeminjamanForm({
                 autoComplete="off"
                 invalid={!!fe("kontak_peminjam")}
                 required
-                readOnly={user?.isUserRole && !!user.kontak}
-                className={user?.isUserRole && user.kontak ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
+                readOnly={user?.isUserRole}
+                className={user?.isUserRole ? TERKUNCI : ""}
               />
-              {user?.isUserRole && (
-                <p className="mt-1 text-xs text-gray-500">
-                  {user.kontak ? "Terisi otomatis dari akun Anda." : "Masukkan nomor kontak aktif untuk koordinasi Sarpras."}
-                </p>
-              )}
+              {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
             </Field>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Field id="divisi_peminjam" label="Unit Peminjam" error={fe("divisi_peminjam")}>
@@ -200,7 +214,7 @@ export function PeminjamanForm({
                   required
                   defaultValue={user?.isUserRole ? user.unit : undefined}
                   readOnly={user?.isUserRole}
-                  className={user?.isUserRole ? "bg-gray-100/80 font-medium text-gray-700 cursor-not-allowed select-none" : ""}
+                  className={user?.isUserRole ? TERKUNCI : ""}
                 />
                 {user?.isUserRole && <p className="mt-1 text-xs text-gray-500">Terisi otomatis dari akun Anda.</p>}
               </Field>
@@ -403,7 +417,7 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={isUserRole ? permintaan.length === 0 : units.length === 0}>
+          <Button type="submit" loading={saving} disabled={isUserRole ? dataAkunKurang || permintaan.length === 0 : units.length === 0}>
             Simpan
           </Button>
         </div>
