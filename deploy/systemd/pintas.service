@@ -1,0 +1,51 @@
+# PINTAS — service systemd untuk aplikasi Next.js
+#
+# Pasang di VM:
+#   cp deploy/systemd/pintas.service /etc/systemd/system/pintas.service
+#   systemctl daemon-reload
+#   systemctl enable --now pintas
+#
+# Perintah harian:
+#   systemctl status pintas       # cek status
+#   journalctl -u pintas -f       # lihat log secara langsung
+#   systemctl restart pintas      # restart setelah mengubah env
+
+[Unit]
+Description=PINTAS - Sistem Peminjaman Perangkat (Next.js)
+Documentation=https://github.com/magang-hub-batch-iii/PINTAS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pintas
+Group=pintas
+WorkingDirectory=/opt/pintas/app
+
+EnvironmentFile=/etc/pintas/pintas.env
+Environment=NODE_ENV=production
+
+# Hanya mendengarkan di localhost. Akses dari luar wajib lewat Nginx (port 80).
+ExecStart=/opt/pintas/app/node_modules/.bin/next start --hostname 127.0.0.1 --port 3000
+
+Restart=on-failure
+RestartSec=5
+# Beri waktu request yang sedang berjalan untuk selesai saat restart.
+TimeoutStopSec=20
+
+# --- Pengamanan dasar -------------------------------------------------------
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Next.js menulis cache (gambar, data) ke .next/cache saat berjalan.
+ReadWritePaths=/opt/pintas/app/.next
+
+[Install]
+WantedBy=multi-user.target
