@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Alert, Card, CardTitle, InfoNote, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { toWitaInput } from "@/lib/datetime";
-import { STATUS_PEMINJAMAN } from "@/lib/labels";
+import { labelStatus } from "@/lib/labels";
 import { getPeminjaman } from "@/lib/peminjaman";
 import { RingkasanPeminjaman } from "../ringkasan-peminjaman";
 import { PerpanjangForm } from "./perpanjang-form";
@@ -36,7 +36,7 @@ export default async function PerpanjangPage({ params }: PageProps<"/peminjaman/
       {!bisa ? (
         <Alert tone="warning">
           Perpanjangan hanya untuk peminjaman yang sudah dipasang dan berstatus Dipinjam atau Terlambat. Status sekarang:{" "}
-          {STATUS_PEMINJAMAN[p.status].label}.
+          {labelStatus(p.status, p.perluPemasangan).label}.
         </Alert>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">

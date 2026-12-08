@@ -8,7 +8,7 @@ import { PhotoGallery } from "@/components/photo-gallery";
 import { Alert, Card, CardTitle, InfoGrid, InfoItem, PageHeader, Pill } from "@/components/ui";
 import { requireAnyPermission } from "@/lib/auth";
 import { formatWaktu, menitSejak } from "@/lib/datetime";
-import { KONDISI } from "@/lib/labels";
+import { KONDISI, labelStatus } from "@/lib/labels";
 import { getPeminjaman } from "@/lib/peminjaman";
 import type { Permission } from "@/lib/permissions";
 import { AksiPeminjaman } from "./aksi-peminjaman";
@@ -81,8 +81,11 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
       <div className="space-y-3">
         {baru === "1" && (
           <Alert tone={p.status === "terlambat" ? "warning" : "success"}>
-            Peminjaman {p.kode} tersimpan dengan status {p.status === "terlambat" ? "Terlambat" : "Menunggu Pemasangan"}
-            {p.status === "terlambat" && " karena rencana kembali sudah lewat"}. Petugas Sarpras sudah diberi notifikasi.
+            Peminjaman {p.kode} tersimpan dengan status {labelStatus(p.status, p.perluPemasangan).label}
+            {p.status === "terlambat" && " karena rencana kembali sudah lewat"}.{" "}
+            {p.perluPemasangan
+              ? "Petugas Sarpras sudah diberi notifikasi."
+              : "Peminjaman ini diajukan tanpa pemasangan oleh tim Sarpras."}
           </Alert>
         )}
         {diubah === "1" && <Alert tone="success">Perubahan {p.kode} tersimpan.</Alert>}
@@ -116,7 +119,7 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
               <InfoItem label="Tanggal Keluar">{formatWaktu(p.tglPeminjaman)}</InfoItem>
               <InfoItem label="Tanggal Kembali">{formatWaktu(p.tglRencanaKembali)}</InfoItem>
               <InfoItem label="Status">
-                <StatusPill status={p.status} />
+                <StatusPill status={p.status} perluPemasangan={p.perluPemasangan} />
               </InfoItem>
               <InfoItem label="Pemasangan Sarpras">
                 {p.perluPemasangan ? (

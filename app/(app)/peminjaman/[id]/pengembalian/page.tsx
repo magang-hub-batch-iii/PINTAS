@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Alert, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { formatTanggal, menitSejak } from "@/lib/datetime";
-import { STATUS_PEMINJAMAN } from "@/lib/labels";
+import { labelStatus } from "@/lib/labels";
 import { getPeminjaman } from "@/lib/peminjaman";
 import { PengembalianForm } from "../kejadian-forms";
 import { RingkasanPeminjaman } from "../ringkasan-peminjaman";
@@ -33,7 +33,7 @@ export default async function PengembalianPage({ params }: PageProps<"/peminjama
       {!bisa ? (
         <Alert tone="warning">
           Pengembalian hanya untuk peminjaman yang sudah dipasang dan berstatus Dipinjam atau Terlambat. Status sekarang:{" "}
-          {STATUS_PEMINJAMAN[p.status].label}.
+          {labelStatus(p.status, p.perluPemasangan).label}.
         </Alert>
       ) : (
         <div className="space-y-3 lg:space-y-4">

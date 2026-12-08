@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { LuChevronRight } from "react-icons/lu";
 import { EmptyState, Pill, cn } from "@/components/ui";
 import { formatRingkas, formatTanggal } from "@/lib/datetime";
-import { STATUS_PEMINJAMAN, type StatusPeminjaman } from "@/lib/labels";
+import { labelStatus, type StatusPeminjaman } from "@/lib/labels";
 
 export type PeminjamanRow = {
   id: number;
@@ -77,8 +77,8 @@ export function toPeminjamanRow(r: RawRow): PeminjamanRow {
   };
 }
 
-export function StatusPill({ status }: { status: StatusPeminjaman }) {
-  const s = STATUS_PEMINJAMAN[status];
+export function StatusPill({ status, perluPemasangan = true }: { status: StatusPeminjaman; perluPemasangan?: boolean }) {
+  const s = labelStatus(status, perluPemasangan);
   return <Pill tone={s.tone}>{s.label}</Pill>;
 }
 
@@ -112,7 +112,7 @@ export function PeminjamanCard({
             >
               {row.kode}
             </Link>
-            {kanan ?? <StatusPill status={row.status} />}
+            {kanan ?? <StatusPill status={row.status} perluPemasangan={row.perluPemasangan} />}
           </div>
           <p className="mt-1 text-[15px] break-words text-gray-900">
             {row.namaPeminjam} · {row.divisi}
