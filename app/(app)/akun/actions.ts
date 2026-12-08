@@ -11,7 +11,7 @@ import {
 } from "@/lib/action";
 import { ROLE_TELEGRAM } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { email as emailSchema, namaOrang, password as passwordSchema } from "@/lib/validation";
+import { email as emailSchema, namaOrang, nomorKontak, password as passwordSchema } from "@/lib/validation";
 import { createClient } from "@/lib/supabase/server";
 
 const baseSchema = z.object({
@@ -24,12 +24,13 @@ const baseSchema = z.object({
     .max(100, "Unit peminjam maksimal 100 karakter.")
     .optional()
     .transform((v) => v || null),
+  // Kosong → null (role selain User); bila diisi harus nomor kontak yang valid.
   kontak: z
     .string()
     .trim()
-    .max(20, "Nomor kontak maksimal 20 karakter.")
     .optional()
-    .transform((v) => v || null),
+    .transform((v) => v || null)
+    .pipe(nomorKontak.nullable()),
 });
 
 const createSchema = baseSchema.extend({
@@ -53,6 +54,12 @@ const updateSchema = baseSchema.extend({
     .transform((v) => v || null),
 });
 
+/** Akun role User (peminjam) wajib punya nomor kontak. */
+function kontakWajibError(roleNama: string | undefined, kontak: string | null): ActionResult | null {
+  if (roleNama?.toLowerCase() !== "user" || kontak) return null;
+  return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { kontak: ["Nomor kontak wajib diisi."] } };
+}
+
 export type AkunInput = z.input<typeof createSchema>;
 export type AkunUpdateInput = z.input<typeof updateSchema>;
 
@@ -66,6 +73,10 @@ export async function createAkun(input: AkunInput): Promise<ActionResult> {
     if (!aktif) await authorize("user.toggle-status");
 
     const supabase = await createClient();
+    const { data: role } = await supabase.from("roles").select("nama").eq("id", role_id).maybeSingle();
+    const kontakErr = kontakWajibError(role?.nama, kontak);
+    if (kontakErr) return kontakErr;
+
     const { data: dup } = await supabase.from("staff_it").select("id").eq("email", email).maybeSingle();
     if (dup) return { ok: false, error: "Email sudah terdaftar." };
 
@@ -107,6 +118,8 @@ export async function updateAkun(input: AkunUpdateInput): Promise<ActionResult> 
 
     // Telegram Chat ID hanya untuk Administrasi dan Sarpras; role lain selalu dikosongkan.
     const { data: role } = await supabase.from("roles").select("nama").eq("id", role_id).maybeSingle();
+    const kontakErr = kontakWajibError(role?.nama, kontak);
+    if (kontakErr) return kontakErr;
     const telegram_chat_id = role && ROLE_TELEGRAM.includes(role.nama) ? parsed.data.telegram_chat_id : null;
     const { data: before, error: beforeErr } = await supabase
       .from("staff_it")
