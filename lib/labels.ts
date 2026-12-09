@@ -34,3 +34,12 @@ export const STATUS_PEMINJAMAN: Record<StatusPeminjaman, { label: string; tone: 
 };
 
 export const STATUS_PEMINJAMAN_LIST = Object.keys(STATUS_PEMINJAMAN) as StatusPeminjaman[];
+
+/**
+ * Label status untuk ditampilkan. Peminjaman `diajukan` tanpa pemasangan Sarpras
+ * tidak menunggu pemasangan, jadi labelnya "Diajukan".
+ */
+export function labelStatus(status: StatusPeminjaman, perluPemasangan = true) {
+  if (status === "diajukan" && !perluPemasangan) return { label: "Diajukan", tone: "yellow" as Tone };
+  return STATUS_PEMINJAMAN[status];
+}

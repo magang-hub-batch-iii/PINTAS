@@ -7,7 +7,7 @@ import { Sheet, SheetActions } from "@/components/overlay";
 import { Button, Card, EmptyState, Field, Input, Pill, Select, cn } from "@/components/ui";
 import { formatTanggal } from "@/lib/datetime";
 import { ROLE_TELEGRAM } from "@/lib/permissions";
-import { BATAS } from "@/lib/validation";
+import { BATAS, hanyaAngka } from "@/lib/validation";
 import { createAkun, toggleStatusAkun, updateAkun } from "./actions";
 
 type Akun = {
@@ -386,14 +386,18 @@ function AkunSheet({
               id="kontak"
               label="Nomor Kontak (WhatsApp / HP)"
               error={err("kontak")}
-              hint="Nomor kontak staf peminjam untuk koordinasi tim sarpras."
+              hint={`Hanya angka, ${BATAS.kontakMin}–${BATAS.kontakMax} digit, diawali 0 atau 62. Untuk koordinasi tim sarpras.`}
             >
               <Input
                 id="kontak"
                 name="kontak"
                 type="tel"
+                inputMode="numeric"
                 placeholder="Contoh: 081234567890"
-                maxLength={20}
+                maxLength={BATAS.kontakMax}
+                onInput={(e) => {
+                  e.currentTarget.value = hanyaAngka(e.currentTarget.value);
+                }}
                 defaultValue={akun?.kontak ?? ""}
                 invalid={!!err("kontak")}
                 required

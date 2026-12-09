@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Alert, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
-import { STATUS_PEMINJAMAN } from "@/lib/labels";
+import { labelStatus } from "@/lib/labels";
 import { getPeminjaman } from "@/lib/peminjaman";
 import { PemasanganForm } from "../kejadian-forms";
 import { RingkasanPeminjaman } from "../ringkasan-peminjaman";
@@ -29,7 +29,7 @@ export default async function PemasanganPage({ params }: PageProps<"/peminjaman/
       {!bisa ? (
         <Alert tone="warning">
           Pemasangan hanya untuk peminjaman yang unitnya belum dipasang. Status sekarang:{" "}
-          {STATUS_PEMINJAMAN[p.status].label}.
+          {labelStatus(p.status, p.perluPemasangan).label}.
         </Alert>
       ) : (
         <div className="space-y-3 lg:space-y-4">
