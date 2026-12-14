@@ -45,8 +45,11 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
       return acc;
     }, {}),
   );
-  // Hanya kategori yang masih punya unit tersedia.
-  const { data: kategori } = bisaUbahBarang ? await (await createClient()).rpc("kategori_tersedia") : { data: [] };
+  // Hanya kategori yang masih punya unit bebas pada rentang peminjaman ini.
+  const { data: kategori } = bisaUbahBarang
+    ? await (await createClient()).rpc("kategori_tersedia", { p_mulai: p.tglPeminjaman, p_selesai: p.tglRencanaKembali })
+    : { data: [] };
+  const unitPerluGanti = p.units.filter((u) => u.perluGantiUnit);
 
   const aksi = (
     <AksiPeminjaman
@@ -93,6 +96,15 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
           <Alert tone="success">
             Perpanjangan berhasil. {p.kode} langsung berstatus Dipinjam; {p.sebelumnya.kode_peminjaman} ditutup menjadi
             Selesai.
+          </Alert>
+        )}
+        {belumDipasang && unitPerluGanti.length > 0 && (
+          <Alert tone="danger">
+            Unit {unitPerluGanti.map((u) => u.kodeAset).join(", ")} rusak atau hilang dan belum ada unit pengganti yang
+            bebas pada tanggal peminjaman ini.{" "}
+            {bisaUbahUnit
+              ? "Tukar dengan unit lain lewat tombol Ubah pada unit tersebut sebelum pemasangan."
+              : "Sarpras perlu menyiapkan unit pengganti sebelum pemasangan."}
           </Alert>
         )}
         {p.status === "terlambat" && (
@@ -184,6 +196,8 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
                         <Pill tone="blue">Dipinjam</Pill>
                       ) : p.status === "dibatalkan" ? (
                         <Pill tone="gray">Dibatalkan</Pill>
+                      ) : u.perluGantiUnit ? (
+                        <Pill tone="red">Perlu unit pengganti</Pill>
                       ) : (
                         <Pill tone="gray">Belum dipasang</Pill>
                       )}
@@ -198,6 +212,8 @@ export default async function DetailPeminjamanPage({ params, searchParams }: Pag
                           kategoriId={u.kategoriId}
                           kategoriNama={u.kategoriNama}
                           kecuali={p.units.map((x) => x.asetId)}
+                          tglMulai={p.tglPeminjaman}
+                          tglSelesai={p.tglRencanaKembali}
                         />
                       </div>
                     )}

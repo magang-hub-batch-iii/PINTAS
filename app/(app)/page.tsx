@@ -18,9 +18,15 @@ export default async function DashboardPage() {
   const supabase = await createClient();
 
   if (user.roleNama === "User") {
+    // Jadwal bawaan form: keluar sekarang (dibulatkan ke 15 menit), kembali +8 jam.
+    const now = new Date();
+    now.setSeconds(0, 0);
+    now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15);
+    const kembali = new Date(now.getTime() + 8 * 3600_000);
+
     const [{ data: kategori }, { data: riwayat }] = await Promise.all([
-      // Hanya kategori yang masih punya unit tersedia.
-      supabase.rpc("kategori_tersedia"),
+      // Kategori yang masih punya unit bebas pada jadwal bawaan; form memuat ulang saat jadwal diubah.
+      supabase.rpc("kategori_tersedia", { p_mulai: now.toISOString(), p_selesai: kembali.toISOString() }),
       supabase
         .from("peminjaman")
         .select(PEMINJAMAN_ROW_SELECT)
@@ -29,11 +35,6 @@ export default async function DashboardPage() {
         .order("tgl_peminjaman", { ascending: false })
         .limit(100),
     ]);
-
-    const now = new Date();
-    now.setSeconds(0, 0);
-    now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15);
-    const kembali = new Date(now.getTime() + 8 * 3600_000);
 
     return (
       <PortalUser

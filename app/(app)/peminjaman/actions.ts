@@ -30,20 +30,65 @@ export type UnitTersedia = {
 const idSchema = z.coerce.number().int().positive();
 const idsSchema = z.array(idSchema).max(200);
 
-/** Opsi untuk aksi Ganti (Sarpras): unit lain yang tersedia di kategori yang sama. */
+const isoSchema = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Tanggal tidak valid.");
+
+/**
+ * Opsi untuk aksi Ganti/Ubah (Sarpras): unit lain yang tersedia di kategori yang sama.
+ * Bila tanggal peminjaman diberikan, hanya unit yang bebas pada rentang itu yang ditampilkan.
+ */
 export async function opsiGantiUnit(
   kategoriId: number,
   kecuali: number[],
+  tglMulai?: string,
+  tglSelesai?: string,
 ): Promise<ActionResult<UnitTersedia[]>> {
   return runAction<UnitTersedia[]>(async () => {
     await authorize("pemasangan.create");
     const kid = idSchema.parse(kategoriId);
     const ids = idsSchema.parse(kecuali);
+    const mulai = tglMulai ? isoSchema.parse(tglMulai) : undefined;
+    const selesai = tglSelesai ? isoSchema.parse(tglSelesai) : undefined;
 
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("aset_tersedia", { p_kategori_id: kid, p_kecuali_aset: ids });
+    const { data, error } = await supabase.rpc("aset_tersedia", {
+      p_kategori_id: kid,
+      p_kecuali_aset: ids,
+      p_mulai: mulai,
+      p_selesai: selesai,
+    });
     if (error) return { ok: false, error: dbErrorMessage(error) };
     return { ok: true, data: data ?? [] };
+  });
+}
+
+export type KategoriPadaRentang = { id: number; nama: string; tersedia: number };
+
+/**
+ * Form peminjaman: kategori yang masih punya unit bebas pada rentang tanggal yang dipilih
+ * (format WITA yyyy-MM-ddTHH:mm). Dipanggil ulang setiap tanggal keluar/kembali berubah.
+ */
+export async function kategoriPadaRentang(
+  tglKeluar: string,
+  tglKembali: string,
+): Promise<ActionResult<KategoriPadaRentang[]>> {
+  return runAction<KategoriPadaRentang[]>(async () => {
+    await authorize(["peminjaman.create", "peminjaman.update"]);
+    let mulai: string;
+    let selesai: string;
+    try {
+      mulai = witaInputToIso(tglKeluar);
+      selesai = witaInputToIso(tglKembali);
+    } catch {
+      return { ok: false, error: "Tanggal/jam tidak valid." };
+    }
+    if (new Date(selesai).getTime() <= new Date(mulai).getTime()) {
+      return { ok: false, error: "Tanggal kembali harus setelah tanggal keluar." };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("kategori_tersedia", { p_mulai: mulai, p_selesai: selesai });
+    if (error) return { ok: false, error: dbErrorMessage(error) };
+    return { ok: true, data: (data ?? []).map((k) => ({ id: k.id, nama: k.nama, tersedia: k.jumlah_tersedia })) };
   });
 }
 
@@ -279,6 +324,9 @@ export async function buatPeminjaman(input: PeminjamanInput): Promise<ActionResu
         p_kategori_id: row.kategori_id,
         p_jumlah: row.jumlah,
         p_kecuali_aset: asetIds,
+        // Unit dipilih menurut rentang tanggal: booking di tanggal lain tidak menghalangi.
+        p_mulai: d.tgl_peminjaman,
+        p_selesai: d.tgl_rencana_kembali,
       });
       if (errUnit) {
         return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: { permintaan: [dbErrorMessage(errUnit)] } };
