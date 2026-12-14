@@ -360,15 +360,15 @@ isOneToOne: false
           }
           Functions: {
             "ambil_unit_tersedia":
-{ Args: { "p_jumlah": number,"p_kategori_id": number,"p_kecuali_aset"?: (number)[] }; Returns: {
+{ Args: { "p_jumlah": number,"p_kategori_id": number,"p_kecuali_aset"?: (number)[],"p_mulai"?: string,"p_selesai"?: string }; Returns: {
               "id": number,"kategori_id": number,"kategori_nama": string,"kode_aset": string,"nama_aset": string
             }[]
                            },
 "aset_terikat":
-{ Args: { "p_aset_id": number,"p_kecuali_peminjaman"?: number }; Returns: boolean
+{ Args: { "p_aset_id": number,"p_kecuali_peminjaman"?: number,"p_mulai"?: string,"p_selesai"?: string }; Returns: boolean
                            },
 "aset_tersedia":
-{ Args: { "p_kategori_id": number,"p_kecuali_aset"?: (number)[] }; Returns: {
+{ Args: { "p_kategori_id": number,"p_kecuali_aset"?: (number)[],"p_mulai"?: string,"p_selesai"?: string }; Returns: {
               "id": number,"kategori_id": number,"kategori_nama": string,"kode_aset": string,"nama_aset": string
             }[]
                            },
@@ -398,7 +398,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "kategori_tersedia":
-{ Args: Record<PropertyKey, never>; Returns: {
+{ Args: { "p_mulai"?: string,"p_selesai"?: string }; Returns: {
               "id": number,"jumlah_tersedia": number,"nama": string
             }[]
                            },
