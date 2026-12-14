@@ -27,14 +27,14 @@ isOneToOne: false
                   ]
                 },"detail_peminjaman": {
                   Row: {
-                    "aset_id": number,"catatan": string | null,"id": number,"kondisi_keluar": Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk": Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id": number
+                    "aset_id": number,"catatan": string | null,"id": number,"kondisi_keluar": Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk": Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id": number,"perlu_ganti_unit": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "aset_id": number,"catatan"?: string | null,"id"?: never,"kondisi_keluar"?: Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk"?: Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id": number
+                    "aset_id": number,"catatan"?: string | null,"id"?: never,"kondisi_keluar"?: Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk"?: Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id": number,"perlu_ganti_unit"?: boolean
                   }
                   Update: {
-                    "aset_id"?: number,"catatan"?: string | null,"id"?: never,"kondisi_keluar"?: Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk"?: Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id"?: number
+                    "aset_id"?: number,"catatan"?: string | null,"id"?: never,"kondisi_keluar"?: Database["public"]['Enums']["kondisi_aset"] | null,"kondisi_masuk"?: Database["public"]['Enums']["kondisi_masuk"] | null,"peminjaman_id"?: number,"perlu_ganti_unit"?: boolean
                   }
                   Relationships: [
                     {

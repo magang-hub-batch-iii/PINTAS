@@ -17,11 +17,12 @@
     "test:master": "tsx --env-file=.env.local scripts/tests/master.test.ts",
     "test:peminjaman": "tsx --env-file=.env.local scripts/tests/peminjaman.test.ts",
     "test:pemasangan": "tsx --env-file=.env.local scripts/tests/pemasangan.test.ts",
+    "test:booking": "tsx --env-file=.env.local scripts/tests/booking.test.ts",
     "test:perpanjangan": "tsx --env-file=.env.local scripts/tests/perpanjangan.test.ts",
     "test:koreksi": "tsx --env-file=.env.local scripts/tests/koreksi.test.ts",
     "test:ekspor": "tsx --env-file=.env.local scripts/tests/ekspor.test.ts",
     "test:riwayat": "tsx --env-file=.env.local scripts/tests/riwayat.test.ts",
-    "test:db": "npm run test:rbac && npm run test:master && npm run test:peminjaman && npm run test:pemasangan && npm run test:perpanjangan && npm run test:koreksi",
+    "test:db": "npm run test:rbac && npm run test:master && npm run test:peminjaman && npm run test:pemasangan && npm run test:booking && npm run test:perpanjangan && npm run test:koreksi",
     "test:web": "npm run test:http && npm run test:riwayat && npm run test:ekspor",
     "test:e2e": "playwright test"
   },
