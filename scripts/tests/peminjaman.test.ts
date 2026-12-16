@@ -130,6 +130,93 @@ async function main() {
       const { error } = await s.from("aset").delete().eq("id", u!.id);
       return error?.message.includes("riwayat") || `error: ${error?.message}`;
     });
+
+    // ── Booking berbasis tanggal: rentang tetap agar batas "bersebelahan" tepat ──
+    const T0 = Date.now();
+    const rentang = (dariJam: number, sampaiJam: number) => ({
+      p_tgl_peminjaman: new Date(T0 + dariJam * 3600_000).toISOString(),
+      p_tgl_rencana_kembali: new Date(T0 + sampaiJam * 3600_000).toISOString(),
+    });
+    const tersediaPada = async (dariJam: number, sampaiJam: number) => {
+      const r = rentang(dariJam, sampaiJam);
+      const { data, error } = await a.rpc("aset_tersedia", {
+        p_kategori_id: LPT,
+        p_mulai: r.p_tgl_peminjaman,
+        p_selesai: r.p_tgl_rencana_kembali,
+      });
+      return { kode: (data ?? []).map((x) => x.kode_aset), error };
+    };
+    let unit3: number | undefined;
+
+    await check("Booking: peminjaman di rentang +24..+48 jam untuk TI-LPT-003 berhasil", async () => {
+      const { data: u } = await a.from("aset").select("id").eq("kode_aset", "TI-LPT-003").single();
+      unit3 = u!.id;
+      const { data, error } = await a.rpc("buat_peminjaman", { ...DATA, ...rentang(24, 48), p_aset_ids: [unit3!] });
+      if (error) return error.message;
+      dibuat.push(data![0].id);
+      return true;
+    });
+
+    await check("Booking: rentang yang tumpang tindih (+36..+60) ditolak dengan menyebut kode unit", async () => {
+      const { error } = await a.rpc("buat_peminjaman", { ...DATA, ...rentang(36, 60), p_aset_ids: [unit3!] });
+      return error?.message.includes("TI-LPT-003") || `error: ${error?.message}`;
+    });
+
+    await check("Booking: rentang bersebelahan (+48..+72, mulai = selesai sebelumnya) berhasil", async () => {
+      const { data, error } = await a.rpc("buat_peminjaman", { ...DATA, ...rentang(48, 72), p_aset_ids: [unit3!] });
+      if (error) return error.message;
+      dibuat.push(data![0].id);
+      return true;
+    });
+
+    await check("Booking: rentang sebelum booking pertama (+0..+24) berhasil", async () => {
+      const { data, error } = await a.rpc("buat_peminjaman", { ...DATA, ...rentang(0, 24), p_aset_ids: [unit3!] });
+      if (error) return error.message;
+      dibuat.push(data![0].id);
+      return true;
+    });
+
+    await check("aset_tersedia dengan tanggal: TI-LPT-003 tidak muncul pada rentang bentrok, muncul pada rentang kosong", async () => {
+      const bentrok = await tersediaPada(30, 40);
+      const kosong = await tersediaPada(100, 110);
+      if (bentrok.error || kosong.error) return (bentrok.error ?? kosong.error)!.message;
+      return (!bentrok.kode.includes("TI-LPT-003") && kosong.kode.includes("TI-LPT-003")) || JSON.stringify({ bentrok: bentrok.kode, kosong: kosong.kode });
+    });
+
+    await check("aset_tersedia tanpa tanggal: perilaku lama (unit terikat tetap tidak muncul)", async () => {
+      const { data } = await a.rpc("aset_tersedia", { p_kategori_id: LPT });
+      return !data!.some((x) => x.kode_aset === "TI-LPT-003") || "TI-LPT-003 masih muncul";
+    });
+
+    await check("ambil_unit_tersedia dengan tanggal bentrok melewati unit terikat", async () => {
+      const r = rentang(30, 40);
+      const { data, error } = await a.rpc("ambil_unit_tersedia", {
+        p_kategori_id: LPT,
+        p_jumlah: 1,
+        p_mulai: r.p_tgl_peminjaman,
+        p_selesai: r.p_tgl_rencana_kembali,
+      });
+      if (error) return error.message;
+      return data![0].kode_aset !== "TI-LPT-003" || "TI-LPT-003 terpilih padahal bentrok";
+    });
+
+    await check("kategori_tersedia menerima rentang tanggal", async () => {
+      const r = rentang(100, 110);
+      const { data, error } = await a.rpc("kategori_tersedia", { p_mulai: r.p_tgl_peminjaman, p_selesai: r.p_tgl_rencana_kembali });
+      if (error) return error.message;
+      return data!.some((k) => k.id === LPT) || "kategori Laptop tidak muncul pada rentang kosong";
+    });
+
+    await check("Tanggal mulai tanpa selesai ditolak (harus berpasangan)", async () => {
+      const { error } = await a.rpc("aset_tersedia", { p_kategori_id: LPT, p_mulai: new Date(T0).toISOString() });
+      return !!error?.message.includes("bersamaan") || `error: ${error?.message}`;
+    });
+
+    await check("Rentang tanggal terbalik ditolak pada aset_tersedia", async () => {
+      const r = rentang(10, 5);
+      const { error } = await a.rpc("aset_tersedia", { p_kategori_id: LPT, p_mulai: r.p_tgl_peminjaman, p_selesai: r.p_tgl_rencana_kembali });
+      return !!error?.message.includes("setelah") || `error: ${error?.message}`;
+    });
   } finally {
     if (dibuat.length) await admin.from("peminjaman").delete().in("id", dibuat);
     await cleanupUser(adm.id);

@@ -18,6 +18,8 @@ export type PeminjamanRow = {
   tglKembali: string | null;
   terpasang: boolean;
   perluPemasangan: boolean;
+  /** Ada unit yang rusak/hilang sebelum dipasang dan belum ada penggantinya. */
+  perluGantiUnit: boolean;
   units: string[];
   /** Ringkasan barang per kategori, contoh "Proyektor, Speaker ×2". */
   barang: string;
@@ -27,7 +29,7 @@ export type PeminjamanRow = {
 
 /** Kolom select Supabase yang cocok dengan toPeminjamanRow. */
 export const PEMINJAMAN_ROW_SELECT =
-  "id, kode_peminjaman, status, nama_peminjam, kontak_peminjam, divisi_peminjam, ruangan, tgl_peminjaman, tgl_rencana_kembali, perpanjangan_dari, perlu_pemasangan, detail_peminjaman(aset(kode_aset, kategori(nama))), pemasangan(id, staff_id), pengembalian(tgl_kembali, staff_id)";
+  "id, kode_peminjaman, status, nama_peminjam, kontak_peminjam, divisi_peminjam, ruangan, tgl_peminjaman, tgl_rencana_kembali, perpanjangan_dari, perlu_pemasangan, detail_peminjaman(perlu_ganti_unit, aset(kode_aset, kategori(nama))), pemasangan(id, staff_id), pengembalian(tgl_kembali, staff_id)";
 
 type RawRow = {
   id: number;
@@ -41,7 +43,10 @@ type RawRow = {
   tgl_rencana_kembali: string;
   perpanjangan_dari: number | null;
   perlu_pemasangan?: boolean;
-  detail_peminjaman: { aset: { kode_aset: string; kategori: { nama: string } | null } | null }[];
+  detail_peminjaman: {
+    perlu_ganti_unit?: boolean;
+    aset: { kode_aset: string; kategori: { nama: string } | null } | null;
+  }[];
   pemasangan: { id: number; staff_id: string } | null;
   pengembalian: { tgl_kembali: string; staff_id: string } | null;
 };
@@ -67,6 +72,7 @@ export function toPeminjamanRow(r: RawRow): PeminjamanRow {
     // Hasil perpanjangan tidak dipasang ulang.
     terpasang: !!r.pemasangan || r.perpanjangan_dari !== null,
     perluPemasangan: r.perlu_pemasangan ?? true,
+    perluGantiUnit: r.detail_peminjaman.some((d) => d.perlu_ganti_unit),
     units: r.detail_peminjaman
       .map((d) => d.aset?.kode_aset ?? "")
       .filter(Boolean)
@@ -117,6 +123,11 @@ export function PeminjamanCard({
           <p className="mt-1 text-[15px] break-words text-gray-900">
             {row.namaPeminjam} · {row.divisi}
           </p>
+          {row.perluGantiUnit && (
+            <p className="mt-1">
+              <Pill tone="red">Perlu unit pengganti</Pill>
+            </p>
+          )}
           {meta ?? (
             <div className={cn("mt-1 space-y-1 text-gray-500", varian === "aktif" ? "text-sm" : "text-[13px]")}>
               {varian === "aktif" ? (

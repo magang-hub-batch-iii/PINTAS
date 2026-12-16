@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { LuPlus, LuX } from "react-icons/lu";
 import { DateTimeField } from "@/components/datetime-field";
 import {
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui";
 import { toWitaInput } from "@/lib/datetime";
 import { BATAS, hanyaAngka } from "@/lib/validation";
-import { buatPeminjaman } from "../actions";
+import { buatPeminjaman, kategoriPadaRentang } from "../actions";
 
 type FieldErrors = Record<string, string[] | undefined>;
 
@@ -49,7 +49,7 @@ export function PeminjamanForm({
   peminjamList = [],
   peminjamError,
 }: {
-  /** Hanya kategori yang masih punya unit tersedia (kategori_tersedia). */
+  /** Kategori yang punya unit bebas pada jadwal bawaan (defaultKeluar–defaultKembali); dimuat ulang saat jadwal diubah. */
   kategori: KategoriStok[];
   defaultKeluar: string;
   defaultKembali: string;
@@ -100,6 +100,40 @@ export function PeminjamanForm({
         : undefined;
   const jadwalSalah = !!(errKeluar || errKembali);
 
+  // Ketersediaan barang mengikuti jadwal: dimuat ulang tiap tanggal keluar/kembali berubah dan valid.
+  const [kategoriList, setKategoriList] = useState<KategoriStok[]>(kategori);
+  const [stokMemuat, setStokMemuat] = useState(false);
+  const [stokError, setStokError] = useState<string | null>(null);
+  const kunciStok = useRef(`${defaultKeluar}|${defaultKembali}`);
+  useEffect(() => {
+    if (!keluar || !kembali || jadwalSalah) return;
+    const kunci = `${keluar}|${kembali}`;
+    if (kunci === kunciStok.current) return;
+    let aktif = true;
+    const timer = setTimeout(async () => {
+      setStokMemuat(true);
+      const res = await kategoriPadaRentang(keluar, kembali);
+      if (!aktif) return;
+      setStokMemuat(false);
+      if (res.ok) {
+        kunciStok.current = kunci;
+        setKategoriList(res.data ?? []);
+        setStokError(null);
+      } else {
+        setStokError(res.error);
+      }
+    }, 300);
+    return () => {
+      aktif = false;
+      clearTimeout(timer);
+    };
+  }, [keluar, kembali, jadwalSalah]);
+
+  // Barang yang sudah dipilih tetapi tidak lagi cukup tersedia pada jadwal sekarang.
+  const permintaanBermasalah = permintaan.filter(
+    (p) => (kategoriList.find((k) => k.id === p.kategori_id)?.tersedia ?? 0) < p.jumlah,
+  );
+
   const [saving, startSaving] = useTransition();
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -107,7 +141,7 @@ export function PeminjamanForm({
 
   function tambahPermintaan() {
     setUnitError(null);
-    const kat = kategori.find((k) => String(k.id) === kategoriId);
+    const kat = kategoriList.find((k) => String(k.id) === kategoriId);
     if (!kat) {
       setUnitError("Pilih kategori terlebih dahulu.");
       return;
@@ -296,16 +330,26 @@ export function PeminjamanForm({
       <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
         <Card>
           <CardTitle className="mb-3">Barang yang Dipinjam</CardTitle>
-          {kategori.length === 0 ? (
-            // Semua kategori stoknya habis: form barang disembunyikan.
-            <Alert tone="warning">Tidak ada barang yang tersedia untuk dipinjam.</Alert>
+          <p className="mb-3 text-xs text-gray-500" aria-live="polite">
+            {stokMemuat
+              ? "Memeriksa ketersediaan barang untuk jadwal ini…"
+              : "Daftar barang menyesuaikan tanggal keluar dan kembali di atas. Barang yang sudah dipesan pada rentang itu tidak ditampilkan."}
+          </p>
+          {stokError && (
+            <Alert tone="danger" onDismiss={() => setStokError(null)} className="mb-3">
+              {stokError}
+            </Alert>
+          )}
+          {kategoriList.length === 0 ? (
+            // Semua kategori stoknya habis pada jadwal ini: form barang disembunyikan.
+            <Alert tone="warning">Tidak ada barang yang tersedia untuk dipinjam pada tanggal yang dipilih.</Alert>
           ) : (
           <>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
             <Field id="kategori" label="Kategori">
               <Select id="kategori" value={kategoriId} onChange={(e) => setKategoriId(e.target.value)}>
                 <option value="">Pilih kategori</option>
-                {kategori.map((k) => (
+                {kategoriList.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.nama} ({k.tersedia} tersedia)
                   </option>
@@ -352,6 +396,11 @@ export function PeminjamanForm({
                   <div className="min-w-0">
                     <p className="font-bold break-words text-gray-900">{p.kategori_nama}</p>
                     <p className="text-sm text-gray-500">{p.jumlah} unit</p>
+                    {permintaanBermasalah.some((x) => x.kategori_id === p.kategori_id) && (
+                      <p className="mt-0.5 text-sm font-semibold text-red-800">
+                        Tidak cukup tersedia pada tanggal ini. Hapus atau ubah jadwal.
+                      </p>
+                    )}
                   </div>
                   <Button
                     variant="ghost"
@@ -403,7 +452,16 @@ export function PeminjamanForm({
           <ButtonLink href="/" variant="secondary">
             Batal
           </ButtonLink>
-          <Button type="submit" loading={saving} disabled={!sumber || dataAkunKurang || jadwalSalah || kategori.length === 0 || permintaan.length === 0}>
+          <Button type="submit" loading={saving} disabled={
+              !sumber ||
+              dataAkunKurang ||
+              jadwalSalah ||
+              stokMemuat ||
+              kategoriList.length === 0 ||
+              permintaan.length === 0 ||
+              permintaanBermasalah.length > 0
+            }
+          >
             Simpan
           </Button>
         </div>

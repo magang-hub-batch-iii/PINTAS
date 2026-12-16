@@ -14,12 +14,17 @@ export function UbahUnit({
   kategoriId,
   kategoriNama,
   kecuali,
+  tglMulai,
+  tglSelesai,
 }: {
   detailId: number;
   kodeAset: string;
   kategoriId: number;
   kategoriNama: string;
   kecuali: number[];
+  /** Rentang peminjaman (ISO): hanya unit yang bebas pada rentang ini yang ditawarkan. */
+  tglMulai: string;
+  tglSelesai: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -35,6 +40,8 @@ export function UbahUnit({
           kategoriId={kategoriId}
           kategoriNama={kategoriNama}
           kecuali={kecuali}
+          tglMulai={tglMulai}
+          tglSelesai={tglSelesai}
           onClose={() => setOpen(false)}
         />
       )}
@@ -48,6 +55,8 @@ function UbahUnitSheet({
   kategoriId,
   kategoriNama,
   kecuali,
+  tglMulai,
+  tglSelesai,
   onClose,
 }: {
   detailId: number;
@@ -55,6 +64,8 @@ function UbahUnitSheet({
   kategoriId: number;
   kategoriNama: string;
   kecuali: number[];
+  tglMulai: string;
+  tglSelesai: string;
   onClose: () => void;
 }) {
   const action = useAction();
@@ -65,7 +76,7 @@ function UbahUnitSheet({
 
   useEffect(() => {
     let aktif = true;
-    opsiGantiUnit(kategoriId, kecualiAwal).then((res) => {
+    opsiGantiUnit(kategoriId, kecualiAwal, tglMulai, tglSelesai).then((res) => {
       if (!aktif) return;
       if (res.ok) setOpsi(res.data ?? []);
       else setError(res.error);
@@ -73,7 +84,7 @@ function UbahUnitSheet({
     return () => {
       aktif = false;
     };
-  }, [kategoriId, kecualiAwal]);
+  }, [kategoriId, kecualiAwal, tglMulai, tglSelesai]);
 
   return (
     <Sheet

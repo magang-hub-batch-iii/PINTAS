@@ -40,7 +40,7 @@ export async function getPeminjaman(id: number) {
       .select(
         `id, kode_peminjaman, status, nama_peminjam, divisi_peminjam, kontak_peminjam, ruangan, keperluan,
          tgl_peminjaman, tgl_rencana_kembali, created_at, dicatat_oleh, peminjam_id, perpanjangan_dari, perlu_pemasangan, alasan_pembatalan,
-         detail_peminjaman ( id, kondisi_keluar, kondisi_masuk, catatan,
+         detail_peminjaman ( id, kondisi_keluar, kondisi_masuk, catatan, perlu_ganti_unit,
            aset ( id, kode_aset, nama_aset, status, kategori_id, kategori ( nama ) ),
            penggantian_unit ( id, alasan, staff_id, created_at,
              lama:aset!penggantian_unit_aset_lama_id_fkey ( kode_aset ),
@@ -106,6 +106,7 @@ export async function getPeminjaman(id: number) {
       kondisiKeluar: d.kondisi_keluar,
       kondisiMasuk: d.kondisi_masuk,
       catatan: d.catatan,
+      perluGantiUnit: d.perlu_ganti_unit,
     }))
     .sort((a, b) => a.kodeAset.length - b.kodeAset.length || a.kodeAset.localeCompare(b.kodeAset));
 

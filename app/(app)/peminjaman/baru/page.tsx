@@ -12,12 +12,6 @@ export default async function PeminjamanBaruPage() {
   const user = await requirePermission("peminjaman.create");
   const supabase = await createClient();
   const isUserRole = user.roleNama === "User";
-  const [{ data: kategori }, { data: peminjam, error: errPeminjam }] = await Promise.all([
-    // Hanya kategori yang masih punya unit tersedia.
-    supabase.rpc("kategori_tersedia"),
-    // Admin memilih peminjam dari daftar akun User aktif.
-    isUserRole ? Promise.resolve({ data: [], error: null }) : supabase.rpc("daftar_peminjam"),
-  ]);
 
   // Default: keluar sekarang (dibulatkan ke 15 menit), kembali +8 jam.
   await connection(); // waktu "sekarang" dihitung saat request
@@ -25,6 +19,13 @@ export default async function PeminjamanBaruPage() {
   now.setSeconds(0, 0);
   now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15);
   const kembali = new Date(now.getTime() + 8 * 3600_000);
+
+  const [{ data: kategori }, { data: peminjam, error: errPeminjam }] = await Promise.all([
+    // Kategori yang masih punya unit bebas pada jadwal bawaan; form memuat ulang saat jadwal diubah.
+    supabase.rpc("kategori_tersedia", { p_mulai: now.toISOString(), p_selesai: kembali.toISOString() }),
+    // Admin memilih peminjam dari daftar akun User aktif.
+    isUserRole ? Promise.resolve({ data: [], error: null }) : supabase.rpc("daftar_peminjam"),
+  ]);
 
   return (
     <>
