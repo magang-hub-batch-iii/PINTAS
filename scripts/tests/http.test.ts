@@ -143,13 +143,13 @@ async function main() {
         if (sp.error) return sp.error.message;
 
         const html = await (await get(`/peminjaman/${pid}`, ca)).text();
-        const signedCount = (html.match(/\/storage\/v1\/object\/sign\/foto-peminjaman\/pemasangan\//g) ?? []).length;
+        const fotoCount = (html.match(/\/foto\?path=pemasangan%2F/g) ?? []).length;
         const ok =
-          html.includes("Foto Pemasangan") && signedCount >= 2 &&
+          html.includes("Foto Pemasangan") && fotoCount >= 2 &&
           html.includes("Unit TI-LPT-003 diganti TI-LPT-004") && html.includes("Lampu mati") &&
           html.includes("Pemasangan 1 unit dengan 2 foto");
         const formK = await (await get(`/peminjaman/${pid}/pengembalian`, cs)).text();
-        return (ok && formK.includes("Konfirmasi Pengembalian")) || `signed=${signedCount}, ok=${ok}`;
+        return (ok && formK.includes("Konfirmasi Pengembalian")) || `foto=${fotoCount}, ok=${ok}`;
       } finally {
         await bersihkan([pid], ["TI-LPT-003", "TI-LPT-004"]);
       }

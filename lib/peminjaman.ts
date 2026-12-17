@@ -1,9 +1,7 @@
 import "server-only";
 import type { StatusPeminjaman } from "@/lib/labels";
+import { urlFoto } from "@/lib/foto";
 import { createClient } from "@/lib/supabase/server";
-
-const BUCKET = "foto-peminjaman";
-const SIGNED_URL_DETIK = 60 * 60;
 
 export type TimelineEvent = {
   key: string;
@@ -75,24 +73,18 @@ export async function getPeminjaman(id: number) {
       ].filter((x): x is string => !!x),
     ),
   ];
-  // Putaran kedua (bersamaan): nama staf, signed URL foto (bucket privat), peminjaman sebelumnya.
+  // Putaran kedua (bersamaan): nama staf dan peminjaman sebelumnya. Foto ditampilkan lewat route /foto.
   const pathPasang = (pemasangan?.foto_pemasangan ?? []).map((f) => f.path_foto);
   const pathKembali = (pengembalian?.foto_pengembalian ?? []).map((f) => f.path_foto);
-  const semuaPath = [...pathPasang, ...pathKembali];
-  const [{ data: staff }, { data: urls }, { data: sebelumnya }] = await Promise.all([
+  const [{ data: staff }, { data: sebelumnya }] = await Promise.all([
     supabase.rpc("nama_staff", { p_ids: staffIds }),
-    semuaPath.length
-      ? supabase.storage.from(BUCKET).createSignedUrls(semuaPath, SIGNED_URL_DETIK)
-      : Promise.resolve({ data: [] as { path: string | null; signedUrl: string }[] }),
     p.perpanjangan_dari
       ? supabase.from("peminjaman").select("id, kode_peminjaman, status").eq("id", p.perpanjangan_dari).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const namaStaff = new Map((staff ?? []).map((s) => [s.id, s.nama]));
   const nama = (sid: string | null | undefined) => (sid ? namaStaff.get(sid) ?? null : null);
-  const signed = new Map<string, string>();
-  for (const u of urls ?? []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl);
-  const fotoUrl = (paths: string[]) => paths.map((path) => ({ path, url: signed.get(path) ?? null }));
+  const fotoUrl = (paths: string[]) => paths.map((path) => ({ path, url: urlFoto(path) }));
 
   const units = [...p.detail_peminjaman]
     .map((d) => ({

@@ -16,7 +16,7 @@ export function jadwal(jamMulai = 0, durasiJam = 4) {
 }
 
 // JPEG 1x1 yang valid.
-const JPEG = Buffer.from(
+export const JPEG = Buffer.from(
   "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
   "base64",
 );

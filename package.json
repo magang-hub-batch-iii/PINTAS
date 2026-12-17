@@ -22,9 +22,10 @@
     "test:perpanjangan": "tsx --env-file=.env.local scripts/tests/perpanjangan.test.ts",
     "test:koreksi": "tsx --env-file=.env.local scripts/tests/koreksi.test.ts",
     "test:ekspor": "tsx --env-file=.env.local scripts/tests/ekspor.test.ts",
+    "test:foto": "tsx --env-file=.env.local scripts/tests/foto.test.ts",
     "test:riwayat": "tsx --env-file=.env.local scripts/tests/riwayat.test.ts",
     "test:db": "npm run test:rbac && npm run test:master && npm run test:peminjaman && npm run test:pemasangan && npm run test:booking && npm run test:booking-ubah && npm run test:perpanjangan && npm run test:koreksi",
-    "test:web": "npm run test:http && npm run test:riwayat && npm run test:ekspor",
+    "test:web": "npm run test:http && npm run test:riwayat && npm run test:ekspor && npm run test:foto",
     "test:e2e": "playwright test"
   },
   "dependencies": {
